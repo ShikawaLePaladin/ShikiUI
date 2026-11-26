@@ -1350,7 +1350,7 @@ local function newButton(bar, i)
 	f.push:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
 	f.push:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
 	f.push:Hide()
-	-- survol : fin liseré d'accent autour de l'icone + voile tres leger
+	-- survol : fin lisere d'accent autour de l'icone + voile tres leger
 	f.hl = f:CreateTexture(nil, "OVERLAY")
 	f.hl:SetTexture(T.tex.white)
 	f.hl:SetBlendMode("ADD")

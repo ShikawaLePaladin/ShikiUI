@@ -2630,7 +2630,7 @@ function M.SetGroups(rows)
 	if getn(order) < 2 then return rows end
 	local rank = {}
 	for i = 1, n do rank[rows[i].id] = idx[map[grp[rows[i].id]]] end
-	-- nom d'un groupe : premier mot partagé par au moins 4 pieces (Lightforge, Soulforge...), sinon Version n ; noms tous differents ou retour aux numeros
+	-- nom d'un groupe : premier mot partage par au moins 4 pieces (Lightforge, Soulforge...), sinon Version n ; noms tous differents ou retour aux numeros
 	local names, same = {}, false
 	for g = 1, getn(order) do
 		local cnt = {}

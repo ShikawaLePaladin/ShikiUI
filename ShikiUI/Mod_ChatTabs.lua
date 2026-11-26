@@ -1426,10 +1426,26 @@ end
 
 M.dedicPending = {}
 
+-- Canaux de donnees des addons ("LFT" : aux y echange des prix) : jamais d'onglet cree pour eux. Sans onglet de ce nom, ils sont
+-- seulement retires des fenetres (les addons recoivent toujours les messages). /sui chattabs chan <canal> reste possible.
+M.DATACHAN = { lft = true }
+
+local function hideChan(chan)
+	local list = M.Shown()
+	for i = 1, getn(list) do
+		local f = frameOf(list[i].id)
+		if not list[i].combat and M.ChannelOn(f, chan) then M.SetChannel(f, chan, false) end
+	end
+end
+
 local function dedicRun(chan)
 	local tab = M.DedicMap()[strlower(chan)] or chan
 	SUI.WhenSafe(function()
 		if not M.on or not C.Get("chattabs.dedicated") then return end
+		if M.DATACHAN[strlower(chan)] and not windowByName(tab) then
+			hideChan(chan)
+			return
+		end
 		local ok, changed = M.Dedicate(chan, tab)
 		if ok and changed then SUI.Print(L("msg.chattabs.dedic", chan, tab)) end
 	end)
