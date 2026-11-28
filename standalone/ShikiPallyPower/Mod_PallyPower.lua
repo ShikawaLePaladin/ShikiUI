@@ -2990,7 +2990,7 @@ function M.MiniPaint()
 	local f = M.mini
 	if not f then return end
 	local st = M.MiniScan()
-	local total = 0
+	local total, away = 0, 0
 	local tc = T.c
 	local mc, gap = M.MC, 3
 	local list, shown = {}, 0
@@ -3000,10 +3000,15 @@ function M.MiniPaint()
 		if s and s.n > 0 then
 			shown = shown + 1
 			list[shown] = b
-			local nm = getn(s.miss)
+			-- seuls les joueurs qu'on peut benir maintenant comptent (hors de portee : ni chiffre ni clignotement, contour neutre)
+			local nm = 0
+			for k = 1, getn(s.units) do
+				if M.Reachable(s.units[k]) then nm = nm + 1 end
+			end
 			total = total + nm
+			away = away + getn(s.miss) - nm
 			local col = tc.good
-			if nm >= s.n then col = tc.bad elseif nm > 0 then col = tc.warn end
+			if nm >= s.n then col = tc.bad elseif nm > 0 then col = tc.warn elseif getn(s.miss) > 0 then col = tc.border end
 			b:SetBackdropBorderColor(col[1], col[2], col[3], 1)
 			b.cnt:SetText(nm > 0 and nm or EMPTY)
 			b.blink = nm > 0
@@ -3028,7 +3033,8 @@ function M.MiniPaint()
 	end
 	f.oBtn:Show()
 	f.go.txt:SetText(total > 0 and total or EMPTY)
-	local col = (total > 0) and tc.warn or tc.good
+	local col = tc.good
+	if total > 0 then col = tc.warn elseif away > 0 then col = tc.border end
 	f.go:SetBackdropBorderColor(col[1], col[2], col[3], 1)
 	f:SetWidth(8 + cols * mc + (cols - 1) * gap)
 	f:SetHeight(8 + rows * mc + (rows - 1) * gap)

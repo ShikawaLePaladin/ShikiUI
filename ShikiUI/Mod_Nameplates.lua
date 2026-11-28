@@ -269,6 +269,10 @@ function M.OnCastEvent(ev, a1, a2, a3, a4)
 	-- UNIT_CASTEVENT(lanceur, cible, type, sort, duree ms)
 	if not a1 then return end
 	if a3 == "CAST" and a1 == M.playerGuid then M.NoteTaunt(a4, a2) end
+	if a3 == "CAST" then
+		local c = M.byGuid[a1]
+		if c then c.castHold = GetTime() + M.CAST_HOLD end
+	end
 	if a3 == "START" then
 		local ms = tonumber(argN(5)) or 0
 		M.StartCast(a1, a4, GetTime(), ms / 1000, false)
@@ -629,6 +633,7 @@ function M.Release(s)
 	if s.guid and M.byGuid[s.guid] == s then M.byGuid[s.guid] = nil end
 	if s.plate then M.slotOf[s.plate] = nil end
 	s.plate, s.guid, s.ttoken, s.casting = nil, nil, nil, false
+	s.onMe, s.flipAt, s.castHold = nil, nil, nil
 	s.f:Hide()
 	s.f:SetParent(UIParent)
 	s.f:ClearAllPoints()
@@ -849,6 +854,22 @@ function M.PaintThreat(s, pct, who, holds)
 	end
 end
 
+-- Un ennemi qui lance un sort se tourne un instant vers sa victime : ce n'est pas une perte (ni un gain) d'aggro.
+-- Pendant son incantation (et un court instant apres) on garde l'etat d'avant ; sinon un changement doit durer SWITCH_DELAY.
+M.SWITCH_DELAY = 0.4
+M.CAST_HOLD = 0.6
+function M.StableOnMe(s, raw, now)
+	if s.onMe == nil or raw == s.onMe or (raw and M.Taunted(s, now)) then
+		s.onMe, s.flipAt = raw, nil
+	elseif (s.casting and now <= (s.cT1 or 0)) or now < (s.castHold or 0) then
+		s.flipAt = nil
+	else
+		s.flipAt = s.flipAt or now
+		if now - s.flipAt >= M.SWITCH_DELAY - 0.001 then s.onMe, s.flipAt = raw, nil end
+	end
+	return s.onMe
+end
+
 -- Mise a jour de la menace d'un emplacement : etat de couleur (s.thrState) et pourcentage ecrit.
 function M.UpdateThreat(s, now, friendly)
 	local cfg = M.cfg
@@ -858,9 +879,11 @@ function M.UpdateThreat(s, now, friendly)
 			M.tokOK = true
 			if M.thrOn then pct, who, holds = M.ThreatFor(s, now) end
 			if cfg.threat then
-				local onMe = UnitIsUnit(s.ttoken, "player") and true or false
+				local onMe = M.StableOnMe(s, UnitIsUnit(s.ttoken, "player") and true or false, now)
 				st = M.ColorState(s, onMe, pct, holds, now)
 			end
+		elseif s.casting and s.onMe ~= nil and cfg.threat then
+			st = M.ColorState(s, s.onMe, pct, holds, now)      -- sort sans cible pendant l'incantation : etat garde
 		elseif M.tokOK and cfg.threat and cfg.threatnone and not UnitIsPlayer(s.guid) then
 			st = 7       -- en combat, personne pour cible (fuite, retour a la case depart...) ; jamais avant d'avoir vu un jeton repondre
 		end
