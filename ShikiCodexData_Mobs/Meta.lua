@@ -3,9 +3,13 @@
 -- Licence de ce fichier : MIT (voir NOTICE.txt). Format : FORMAT_MOBS.md.
 ShikiCodexMobs = {
 	schema = 1,
-	build = "2026-11-24",
-	counts = { mobs = 8649, drops = 3123, names_fr = 3786 },
+	build = "2026-11-28",
+	counts = { mobs = 8649, drops = 3123, names_fr = 3786, ground = 1472, objects = 618 },
 	m = {},
 	d = {},
+	g = {},
+	o = {},
 	n = { en = {}, fr = {} },
+	on = { en = {}, fr = {} },
+	it = { en = {}, fr = {} },
 }

@@ -253,6 +253,133 @@ function P.MobRec(m, id)
 	return tonumber(lo), tonumber(hi), groups
 end
 
+-- ---- ressources (ShikiCodexData_Mobs : g = objets du monde qui donnent l'objet, o = leurs points, it / on = noms)
+function P.ResName(tbl, id)
+	if not tbl then return nil end
+	if lang() == "fr" and tbl.fr and tbl.fr[id] then return tbl.fr[id] end
+	return tbl.en and tbl.en[id] or nil
+end
+
+-- "zone:tok,tok/zone:tok" -> { { zone, pts }, ... }
+function P.Points(s)
+	local out = {}
+	for zs, toks in string.gfind(s or "", "(%d+):([%d,]+)") do
+		local pts = {}
+		for t in string.gfind(toks, "%d+") do
+			local v = tonumber(t)
+			local xi = floor(v / 1024)
+			tinsert(pts, { x = xi / 10, y = (v - xi * 1024) / 10 })
+		end
+		tinsert(out, { zone = tonumber(zs), pts = pts })
+	end
+	return out
+end
+
+-- Texte de recherche : un lien d'objet ou un nom entre crochets ("je need [Blood of Heroes]") donne le nom seul.
+function M.SearchTerm(text)
+	text = text or ""
+	local _, _, id = sfind(text, "|Hitem:(%d+)")
+	local _, _, name = sfind(text, "%[(.-)%]")
+	return name or text, tonumber(id)
+end
+
+-- Points de ramassage d'un objet : au sol d'abord ; sinon les 3 monstres qui le lachent le plus. Zones fusionnees.
+-- Retourne la liste de zones { zone, pins }, et "ground" | "mob".
+function M.ResZones(md, id)
+	local src, how = md.g and md.g[id], "ground"
+	if not src then src, how = md.d and md.d[id], "mob" end
+	if not src then return nil end
+	local zones, by, n = {}, {}, 0
+	for ref in string.gfind(src, "(%d+):[%d%.]+") do
+		n = n + 1
+		if n > (how == "mob" and 3 or 4) then break end
+		local rid = tonumber(ref)
+		local name, list
+		if how == "ground" then
+			name, list = P.ResName(md.on, rid), P.Points(md.o and md.o[rid])
+		else
+			local _, _, groups = P.MobRec(md, rid)
+			name, list = P.MobName(md, rid), groups or {}
+		end
+		for i = 1, getn(list) do
+			local g = by[list[i].zone]
+			if not g then
+				g = { zone = list[i].zone, pins = {} }
+				by[g.zone] = g
+				tinsert(zones, g)
+			end
+			for k = 1, getn(list[i].pts) do
+				tinsert(g.pins, { k = "O", x = list[i].pts[k].x, y = list[i].pts[k].y, nm = name, ek = (how == "ground") and "o" or "u" })
+			end
+		end
+	end
+	tsort(zones, function(a, b)
+		if getn(a.pins) ~= getn(b.pins) then return getn(a.pins) > getn(b.pins) end
+		return a.zone < b.zone
+	end)
+	return zones, how
+end
+
+-- "Maleterres de l'ouest (2), Maleterres de l'est (6)" (au plus max zones)
+function M.ResZoneText(zones, max)
+	local out = ""
+	for i = 1, getn(zones or {}) do
+		if i > (max or 3) then return out .. ", ..." end
+		local en, fr = P.ZoneBoth(zones[i].zone)
+		local name = (lang() == "fr" and fr) or en or ("#" .. tostring(zones[i].zone))
+		if out ~= "" then out = out .. ", " end
+		out = out .. name .. " (" .. getn(zones[i].pins) .. ")"
+	end
+	return out
+end
+
+-- Ressources dont le nom contient le texte (ou l'objet vise par un lien) : nom exact d'abord.
+function M.FindResources(text, id, cap)
+	local md = P.Mobs()
+	if not md or type(md.it) ~= "table" or type(md.g) ~= "table" then return {} end
+	local hits, low, seen = {}, {}, {}
+	if id then
+		if (md.g[id] or md.d[id]) and P.ResName(md.it, id) then tinsert(hits, id) end
+	else
+		local sets = { md.it.en or {} }
+		if lang() == "fr" and md.it.fr then tinsert(sets, md.it.fr) end
+		for s = 1, getn(sets) do
+			for iid, nm in pairs(sets[s]) do
+				if not seen[iid] then
+					local lt = slower(nm)
+					if sfind(lt, text, 1, true) then
+						seen[iid] = true
+						low[iid] = (lt == text) and "" or lt
+						tinsert(hits, iid)
+					end
+				end
+			end
+		end
+		tsort(hits, function(x, y)
+			if low[x] ~= low[y] then return low[x] < low[y] end
+			return x < y
+		end)
+	end
+	local out = {}
+	for k = 1, getn(hits) do
+		if k > cap then break end
+		local iid = hits[k]
+		tinsert(out, { kind = "res", id = iid, title = P.ResName(md.it, iid), ground = md.g[iid] ~= nil })
+	end
+	return out, getn(hits) > cap
+end
+
+function M.ResLine(r)
+	local md = P.Mobs()
+	local info
+	if r.ground then
+		info = md and M.ResZoneText(M.ResZones(md, r.id), 2) or ""
+	else
+		info = M.DropLine(r.id, 2) or ""
+	end
+	return "[" .. L(r.ground and "msg.codex.res.ground" or "msg.codex.res.drop") .. "] " .. r.title .. "  -  " .. info
+end
+
 function P.HasQuests()
 	return P.Q() ~= nil
 end
@@ -1224,7 +1351,8 @@ function M.DoSearch(text)
 	M.res = res
 	M.pending = nil
 	M.selQuest = nil
-	text = slower(text or "")
+	local term, linkId = M.SearchTerm(text)
+	text = slower(term)
 	if slen(text) < 2 then
 		M.off.res = 0
 		if M.win then M.Paint() end
@@ -1235,6 +1363,13 @@ function M.DoSearch(text)
 	M.more = false
 	local num = tonumber(text)
 	if num and num ~= floor(num) then num = nil end
+	num = linkId or num
+	-- ressources en tete : ou la ramasser / qui la lache
+	if (slen(text) >= 3 or linkId) and M.QuestsReady() then
+		local list, more = M.FindResources(text, linkId, cap)
+		for i = 1, getn(list) do tinsert(res, list[i]) end
+		if more then M.more = true end
+	end
 	if ix then
 		local seen = {}
 		for i = 1, ix.n do
@@ -2266,6 +2401,55 @@ function M.PinQuest(id)
 	return true
 end
 
+-- Ressource : sources et zones dans la discussion, puis epingles sur la carte.
+function M.PinResource(id)
+	if not M.on then
+		SUI.Print(L("msg.codex.off"))
+		return false
+	end
+	if not M.PinQuestsReady() then return false end
+	local md = P.Mobs()
+	if not md or type(md.it) ~= "table" then
+		SUI.Print(L("msg.codex.mob.nodata"))
+		return false
+	end
+	local name = P.ResName(md.it, id) or M.ItemName(id)
+	local zones, how = M.ResZones(md, id)
+	if not zones or not zones[1] then
+		local only = M.DropLine(id, 3)
+		if only then SUI.Print(L("msg.codex.res.dropped", name, only)) else SUI.Print(L("msg.codex.res.none", name)) end
+		return false
+	end
+	if how == "ground" then SUI.Print(L("msg.codex.res.onground", name, M.ResZoneText(zones, 4))) end
+	local drop = M.DropLine(id, 3)
+	if drop then SUI.Print(L("msg.codex.res.dropped", name, drop)) end
+	local rec = { id = -(1000000 + id), t = name, n = 0, zones = {} }
+	for i = 1, getn(zones) do
+		if i > 16 then break end
+		local gr = zones[i]
+		local en, fr = P.ZoneBoth(gr.zone)
+		local g = { en = en or ("#" .. tostring(gr.zone)), fr = fr, map = P.ZoneMap(gr.zone), zid = gr.zone, n = getn(gr.pins), pins = {} }
+		for k = 1, getn(gr.pins) do
+			if k > M.PIN_MAX then break end
+			tinsert(g.pins, gr.pins[k])
+		end
+		rec.n = rec.n + g.n
+		tinsert(rec.zones, g)
+	end
+	local first = nil
+	for i = 1, getn(rec.zones) do
+		if not first and M.PinUsable(rec.zones[i]) then first = rec.zones[i] end
+	end
+	if not first then
+		SUI.Print(L("msg.codex.pin.nomapall", rec.t, M.PinZoneList(rec)))
+		return false
+	end
+	M.PinSet(rec)
+	SUI.Print(L("msg.codex.pin.done", rec.t, M.PinZoneList(rec)))
+	if not SUI.InCombat() then M.PinShow(first) end
+	return true
+end
+
 -- Epingle un monstre : ses points (jusqu'a 3 zones) sur la carte du monde et la minicarte. Enregistrement id < 0 (pas une quete).
 function M.PinMob(id)
 	if not M.on then
@@ -2959,6 +3143,9 @@ function M.RowClick(b)
 		elseif r.kind == "mob" then
 			M.PinMob(r.id)
 			return
+		elseif r.kind == "res" then
+			M.PinResource(r.id)
+			return
 		else
 			M.selQuest = r.id
 			M.QuestInfo(r)
@@ -3275,6 +3462,8 @@ function M.Paint()
 						local rp = M.Reps()[r.boss]
 						txt = M.ItemName(r.id) .. "   -   " .. L("msg.codex.rep.entry", rp and rp.name or "?")
 					end
+				elseif r.kind == "res" then
+					txt = M.ResLine(r)
 				elseif r.kind == "mob" then
 					local lv = (r.lo and r.lo > 0) and ((r.hi and r.hi > r.lo) and (r.lo .. "-" .. r.hi) or tostring(r.lo)) or "?"
 					txt = "[" .. L("msg.codex.mob") .. "] " .. r.title .. "  (" .. sformat(L("msg.codex.level"), lv) .. ")"
@@ -3282,8 +3471,9 @@ function M.Paint()
 					txt = "[" .. L("msg.codex.quest") .. "] " .. r.title .. "  (" .. sformat(L("msg.codex.level"), tostring(r.lvl or "?")) .. ")"
 				end
 				local chosen = r.kind == "quest" and r.id == M.selQuest
-				setRow(w.rRes[i], txt, chosen, r.kind == "item" and r.id or nil)
-				if r.kind == "item" then M.QualityColor(w.rRes[i], r.id) elseif not chosen then w.rRes[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
+				local isItem = r.kind == "item" or r.kind == "res"
+				setRow(w.rRes[i], txt, chosen, isItem and r.id or nil)
+				if isItem then M.QualityColor(w.rRes[i], r.id) elseif not chosen then w.rRes[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
 			else
 				setRow(w.rRes[i], nil)
 			end

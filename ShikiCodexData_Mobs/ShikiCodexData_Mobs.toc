@@ -21,3 +21,11 @@ Mobs_03.lua
 Mobs_04.lua
 Drops_01.lua
 Drops_02.lua
+ObjNames_enUS_01.lua
+ObjNames_frFR_01.lua
+ItemNames_enUS_01.lua
+ItemNames_enUS_02.lua
+ItemNames_frFR_01.lua
+ItemNames_frFR_02.lua
+Ground_01.lua
+Objects_01.lua

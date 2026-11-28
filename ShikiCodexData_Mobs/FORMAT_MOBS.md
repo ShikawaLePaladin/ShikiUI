@@ -4,4 +4,6 @@
 
 `ShikiCodexMobs.d[itemId] = "monstre:pourcent,monstre:pourcent"` : les monstres qui lachent l'objet, du plus frequent au moins frequent.
 
+`ShikiCodexMobs.g[itemId] = "objet:pourcent,..."` : objets du monde (filons, plantes, tas...) qui donnent l'objet. `o[objet] = "zone:tok,.../..."` : leurs points. `on` / `it` : noms des objets du monde / des objets ramasses.
+
 `ShikiCodexMobs.n.en[id]` / `.fr[id]` : noms (le francais seulement quand il est sur).
