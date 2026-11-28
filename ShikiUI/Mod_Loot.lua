@@ -337,7 +337,32 @@ function M.Announce(msg)
 	return true
 end
 
--- Messages de discussion : un lien dans un avertissement de raid ouvre le jet.
+-- Phrases qui citent un objet sans le mettre au jet : liste du butin (RollFor "1. [x]"), resultats, attributions, annulation.
+M.NOTCALL = { "rolled the ", " wins ", " won ", " remporte ", "soft-ressed", "was canceled", "no one ", "has been", "received",
+	"dropped", "raid rolling", "raid-roll", " trades ", " gets ", " a recu", " recoit " }
+-- Mots qui, dans le chat de raid ordinaire, font d'un lien une mise au jet (un avertissement de raid n'en a pas besoin).
+M.CALL = { "roll", "jet", "need", " ms", " os", " sr", "mainspec", "offspec", "tmog" }
+
+local function hasAny(text, list)
+	for i = 1, getn(list) do
+		if sfind(text, list[i], 1, true) then return true end
+	end
+	return false
+end
+
+-- Le message (un seul lien) met-il vraiment l'objet au jet ? strict = faux en declenchement "tout message".
+-- Retourne vrai|faux, et vrai en second si c'est une annonce explicite (nouveau jet voulu : "Roll for", departage "... now").
+function M.IsRollCall(msg, ev, strict)
+	local rest = " " .. slower(sgsub(msg, "|c%x+|Hitem:[%d:%-]+|h%[.-%]|h|r", " ")) .. " "
+	if sfind(rest, "^%s*%d+%.%s") or hasAny(rest, M.NOTCALL) then return false end
+	local explicit = (sfind(rest, "roll for", 1, true) or sfind(rest, "jet pour", 1, true) or sfind(rest, " now%.")) and true or false
+	if ev == "CHAT_MSG_RAID_WARNING" or not strict or explicit then return true, explicit end
+	if not sfind(rest, "%w") then return true, false end        -- le lien seul
+	return hasAny(rest, M.CALL), false
+end
+
+-- Messages de discussion : un objet mis au jet (avertissement de raid ou chat de raid) ouvre la fenetre, une seule fois.
+M.REPEAT = 15
 function M.OnChat(ev, msg, sender)
 	if not msg or not C.Get("loot.window") then return end
 	if not sfind(msg, "|Hitem:", 1, true) then return end
@@ -345,7 +370,17 @@ function M.OnChat(ev, msg, sender)
 	if trig == "ml" and not M.IsSenderML(sender) then return end
 	if trig == "warning" and ev ~= "CHAT_MSG_RAID_WARNING" and ev ~= "CHAT_MSG_RAID_LEADER" then return end
 	if M.ParseLinks(msg) ~= 1 then return end
-	if sfind(msg, "^No one has nee") or sfind(msg, "has been sent to", 1, true) or sfind(msg, " received ", 1, true) then return end
+	local call, explicit = M.IsRollCall(msg, ev, trig ~= "any")
+	if not call then return end
+	if M.item and M.item.str == M.lk.str then
+		-- deja au jet : on ne remet pas les jets a zero (sauf departage) ; rappel dans le chat juste apres : ignore
+		if M.state == "rolling" then
+			if not sfind(slower(msg), " now.", 1, true) then return end
+		elseif not explicit and trig ~= "any" and ev ~= "CHAT_MSG_RAID_WARNING"
+			and GetTime() - (M.startAt or 0) < C.Get("loot.rolltime") + M.REPEAT then
+			return
+		end
+	end
 	M.Begin(sender == UnitName("player"))
 end
 
@@ -1725,7 +1760,7 @@ function M.RegisterChat()
 	for i = 1, getn(CHAT_ALL) do SUI.Off(CHAT_ALL[i], M.OnChat) end
 	if not M.on then return end
 	local trig = C.Get("loot.trigger")
-	local n = (trig == "any") and 5 or 2
+	local n = (trig == "warning") and 2 or 5      -- "chef de butin" ecoute aussi le chat de raid
 	for i = 1, n do SUI.On(CHAT_ALL[i], M.OnChat) end
 end
 
