@@ -4,7 +4,7 @@
 ShikiCodexQuests = {
 	schema = 1,
 	build = "2026-11-23",
-	counts = { quests = 6610, units = 3733, objects = 376, items = 3048, zones = 116 },
+	counts = { quests = 6610, units = 3733, objects = 376, items = 2744, zones = 116 },
 	en = { t = {}, u = {}, o = {}, i = {}, z = {
 		[1] = "Dun Morogh", [3] = "Badlands", [4] = "Blasted Lands", [8] = "Swamp of Sorrows",
 		[10] = "Duskwood", [11] = "Wetlands", [12] = "Elwynn Forest", [14] = "Durotar",

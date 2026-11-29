@@ -27,7 +27,7 @@ M.tab = "home"
 M.cat = "all"                -- filtre de la liste des instances (voir M.CATS)
 M.CATS = { "all", "dungeon", "raid", "world", "bg", "access" }
 M.sel = { inst = nil, boss = nil }
-M.off = { inst = 0, boss = 0, loot = 0, res = 0, fac = 0, tier = 0, ritem = 0, sfam = 0, scls = 0, sitem = 0 }
+M.off = { cprof = 0, ccat = 0, crec = 0, inst = 0, boss = 0, loot = 0, res = 0, fac = 0, tier = 0, ritem = 0, sfam = 0, scls = 0, sitem = 0 }
 M.insts = nil                -- liste triee des donjons (construite a la demande)
 M.bosses, M.loots, M.res = {}, {}, {}
 M.bcache = {}                -- boss d'un donjon (vide a chaque ouverture)
@@ -652,6 +652,59 @@ function P.RepRows(pg)
 	if type(p) ~= "table" then return out end
 	local _, bit = P.Profile()
 	addRows(out, d, p, bit, lang() == "fr")
+	return out
+end
+
+-- ---- metiers (D.craft) : listes visibles sur le profil
+function P.Crafts()
+	local out = {}
+	local d = P.Data()
+	if not d or type(d.craft) ~= "table" or type(d.craftorder) ~= "table" then return out end
+	local fr = lang() == "fr"
+	for i = 1, getn(d.craftorder) do
+		local key = d.craftorder[i]
+		local pr = d.craft[key]
+		if type(pr) == "table" then
+			tinsert(out, { key = key, name = (fr and pr.f) or pr.n or key })
+		end
+	end
+	return out
+end
+
+function P.CraftCats(key)
+	local out = {}
+	local d = P.Data()
+	local pr = d and d.craft and d.craft[key]
+	if type(pr) ~= "table" then return out end
+	local _, bit = P.Profile()
+	local fr = lang() == "fr"
+	for i = 1, getn(pr.cat) do
+		local c = pr.cat[i]
+		if vis(c.m, bit) then tinsert(out, { name = (fr and c.f) or c.n, index = i, key = key }) end
+	end
+	return out
+end
+
+-- Recettes : { id (objet cree, nil pour un enchantement), name, skill, reag = { id, quantite, ... } }, par niveau croissant
+function P.CraftRows(key, index)
+	local out = {}
+	local d = P.Data()
+	local pr = d and d.craft and d.craft[key]
+	local c = type(pr) == "table" and pr.cat[index]
+	if not c then return out end
+	local _, bit = P.Profile()
+	for i = 1, getn(c.r) do
+		local r = c.r[i]
+		if vis(r[3], bit) then
+			local reag = {}
+			for k = 5, getn(r) do tinsert(reag, r[k]) end
+			tinsert(out, { id = r[1] > 0 and r[1] or nil, name = r[4] or nil, skill = r[2], reag = reag, pos = i })
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.skill ~= b.skill then return a.skill < b.skill end
+		return a.pos < b.pos
+	end)
 	return out
 end
 
@@ -2940,6 +2993,73 @@ function M.SetGroups(rows)
 	return out
 end
 
+-- ---------------------------------------------------------------- onglet Metiers : metier, categorie, recettes
+function M.Crafts()
+	if not M.crafts or getn(M.crafts) == 0 then M.crafts = P.Crafts() end
+	return M.crafts
+end
+
+function M.SelectProf(i)
+	local pr = M.Crafts()[i]
+	M.sel.cprof = pr and i or nil
+	M.craftCats = pr and P.CraftCats(pr.key) or {}
+	M.off.ccat = 0
+	M.SelectCraftCat(1)
+end
+
+function M.SelectCraftCat(i)
+	local c = M.craftCats and M.craftCats[i]
+	M.sel.ccat = c and i or nil
+	M.sel.crec = nil
+	M.off.crec = 0
+	M.craftRows = c and P.CraftRows(c.key, c.index) or {}
+end
+
+-- Nom d'une recette : celui de l'objet cree, sinon celui de l'enchantement
+function M.RecipeTitle(r)
+	if r.id then return M.ItemName(r.id) end
+	return r.name or "?"
+end
+
+-- Qui connait la recette (memoire du module "crafts" : nom anglais, celui du client anglais)
+function M.CraftWho(r)
+	local Cr = SUI.Crafts
+	local pr = M.Crafts()[M.sel.cprof or 0]
+	if not Cr or not Cr.on or not Cr.Who or not pr then return nil, nil end
+	local d = P.Data()
+	local en = r.id and d and d.en.i[r.id] or r.name
+	if not en then return nil, nil end
+	return Cr.Who(pr.key, en)
+end
+
+function M.CraftTip(b, r)
+	GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+	if r.id and GetItemInfo and GetItemInfo(r.id) then
+		GameTooltip:SetHyperlink("item:" .. r.id .. ":0:0:0")
+	else
+		GameTooltip:SetText(M.RecipeTitle(r))
+	end
+	local c = T.c.dim
+	if r.skill > 0 then GameTooltip:AddLine(L("msg.codex.craft.skill", r.skill), c[1], c[2], c[3]) end
+	if r.reag[1] then
+		GameTooltip:AddLine(L("msg.codex.craft.reag"), c[1], c[2], c[3])
+		local t = T.c.text
+		for k = 1, getn(r.reag), 2 do
+			GameTooltip:AddLine("  " .. r.reag[k + 1] .. " x " .. M.ItemName(r.reag[k]), t[1], t[2], t[3])
+		end
+	end
+	local known, missing = M.CraftWho(r)
+	if known and getn(known) > 0 then
+		local g = T.c.good
+		GameTooltip:AddLine(L("msg.codex.craft.known", table.concat(known, ", ")), g[1], g[2], g[3], 1)
+	end
+	if missing and getn(missing) > 0 then
+		local w = T.c.warn
+		GameTooltip:AddLine(L("msg.codex.craft.missing", table.concat(missing, ", ")), w[1], w[2], w[3], 1)
+	end
+	GameTooltip:Show()
+end
+
 function M.HomeGo(act, arg)
 	if act == "cat" then
 		M.GoCat(arg)
@@ -2951,13 +3071,14 @@ end
 -- Fiches du sommaire : identifiant (textes msg.codex.home.<id>.t / .d), action, argument
 M.HOME = {
 	{ "dungeon", "cat", "dungeon" }, { "raid", "cat", "raid" }, { "world", "cat", "world" }, { "bg", "cat", "bg" },
+	{ "craft", "tab", "craft" },
 	{ "sets", "tab", "sets" }, { "rep", "tab", "rep" }, { "access", "cat", "access" }, { "search", "tab", "search" },
 }
 
 function M.HomeCard(parent, n, id, act, arg)
-	local col, row = math.floor((n - 1) / 4), (n - 1) - math.floor((n - 1) / 4) * 4
-	local b = T.Button(parent, L("msg.codex.home." .. id .. ".t"), 306, 56, function() M.HomeGo(act, arg) end)
-	b:SetPoint("TOPLEFT", parent, "TOPLEFT", 12 + col * 316, -70 - row * 66)
+	local col, row = math.floor((n - 1) / 5), (n - 1) - math.floor((n - 1) / 5) * 5
+	local b = T.Button(parent, L("msg.codex.home." .. id .. ".t"), 306, 50, function() M.HomeGo(act, arg) end)
+	b:SetPoint("TOPLEFT", parent, "TOPLEFT", 12 + col * 316, -68 - row * 54)
 	b.label:ClearAllPoints()
 	b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 10, -9)
 	b.label:SetJustifyH("LEFT")
@@ -3121,6 +3242,9 @@ end
 function M.Wheel(col, delta)
 	local count = 0
 	if col == "inst" then count = getn(M.InstView())
+	elseif col == "cprof" then count = getn(M.Crafts())
+	elseif col == "ccat" then count = getn(M.craftCats or {})
+	elseif col == "crec" then count = getn(M.craftRows or {})
 	elseif col == "sfam" then count = getn(M.SetFams())
 	elseif col == "scls" then count = getn(M.setCls or {})
 	elseif col == "sitem" then count = getn(M.setItems or {})
@@ -3153,7 +3277,9 @@ function M.RowEnter(b)
 	local r, g, bl = T.Accent()
 	b:SetBackdropBorderColor(r, g, bl, 1)
 	local id = b.itemId
-	if b.chainRow then
+	if b.recipe and GameTooltip then
+		M.CraftTip(b, b.recipe)
+	elseif b.chainRow then
 		M.ChainTip(b)
 	elseif id and GameTooltip then
 		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
@@ -3190,6 +3316,16 @@ function M.RowClick(b)
 	if col == "inst" then
 		local it = M.InstView()[i]
 		if it then M.SelectInst(it.fi) end
+	elseif col == "cprof" then
+		M.SelectProf(i)
+	elseif col == "ccat" then
+		M.SelectCraftCat(i)
+	elseif col == "crec" then
+		local r = M.craftRows and M.craftRows[i]
+		if r then
+			M.sel.crec = i
+			if r.id then M.LinkItem(r.id) end
+		end
 	elseif col == "sfam" then
 		M.SelectSetFam(i)
 	elseif col == "scls" then
@@ -3330,6 +3466,7 @@ end
 
 local function setRow(b, text, selected, itemId, rate, shared, note, tier, tcol)
 	b.chainRow, b.chainState, b.chainJournal = nil, nil, nil
+	b.recipe = nil
 	if not text then
 		b:Hide()
 		b.itemId = nil
@@ -3373,6 +3510,8 @@ function M.PaintStatus()
 		txt = L("msg.codex.home.hint")
 	elseif M.tab == "sets" then
 		txt = L("msg.codex.sets.hint")
+	elseif M.tab == "craft" then
+		txt = L(getn(M.Crafts()) > 0 and "msg.codex.craft.hint" or "msg.codex.craft.nodata")
 	else
 		local ix = M.ix
 		if ix and not ix.done then
@@ -3471,6 +3610,7 @@ function M.PaintTabs()
 	T.SetSelected(w.tabSets, M.tab == "sets")
 	T.SetSelected(w.tabRep, M.tab == "rep")
 	T.SetSelected(w.tabSearch, M.tab == "search")
+	T.SetSelected(w.tabCraft, M.tab == "craft")
 end
 
 function M.HideLists()
@@ -3523,11 +3663,49 @@ function M.PaintSets()
 	M.PaintStatus()
 end
 
+function M.PaintCraft()
+	local w = M.win
+	M.HideLists()
+	w.cHome:Hide()
+	w.cSet:Hide()
+	w.cCraft:Show()
+	local profs = M.Crafts()
+	if not profs[M.sel.cprof or 0] and profs[1] then M.SelectProf(1) end
+	local cats, rows = M.craftCats or {}, M.craftRows or {}
+	clamp("cprof", getn(profs))
+	clamp("ccat", getn(cats))
+	clamp("crec", getn(rows))
+	for i = 1, M.NROWS do
+		local pr = profs[i + M.off.cprof]
+		setRow(w.rProf[i], pr and pr.name or nil, pr and (i + M.off.cprof) == M.sel.cprof)
+		local c = cats[i + M.off.ccat]
+		setRow(w.rCCat[i], c and c.name or nil, c and (i + M.off.ccat) == M.sel.ccat)
+		local r = rows[i + M.off.crec]
+		if r then
+			local known = M.CraftWho(r)
+			local mark = (r.skill > 0 and tostring(r.skill) or "")
+			setRow(w.rRec[i], M.RecipeTitle(r), (i + M.off.crec) == M.sel.crec, r.id, nil, nil, nil, mark, (known and getn(known) > 0) and T.c.good or nil)
+			w.rRec[i].recipe = r
+			if r.id then M.QualityColor(w.rRec[i], r.id) else w.rRec[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
+		else
+			setRow(w.rRec[i], nil)
+		end
+	end
+	M.PaintTabs()
+	M.PaintPin()
+	M.PaintStatus()
+end
+
 function M.Paint()
 	local w = M.win
 	if not w then return end
 	w.cHome:Hide()
 	w.cSet:Hide()
+	w.cCraft:Hide()
+	if M.tab == "craft" then
+		M.PaintCraft()
+		return
+	end
 	if M.tab == "home" then
 		M.PaintHome()
 		return
@@ -3667,6 +3845,8 @@ function M.Build()
 	w.tabRep:SetPoint("LEFT", w.tabSets, "RIGHT", 3, 0)
 	w.tabSearch = T.Button(f, L("msg.codex.tab.search"), 78, 22, function() M.SetTab("search") end)
 	w.tabSearch:SetPoint("LEFT", w.tabRep, "RIGHT", 3, 0)
+	w.tabCraft = T.Button(f, L("msg.codex.tab.craft"), 66, 22, function() M.SetTab("craft") end)
+	w.tabCraft:SetPoint("LEFT", w.tabSearch, "RIGHT", 3, 0)
 
 	local top = -66
 	w.cInst = CreateFrame("Frame", nil, f)
@@ -3685,6 +3865,21 @@ function M.Build()
 	w.cSet = CreateFrame("Frame", nil, f)
 	w.cSet:SetAllPoints(f)
 	w.cSet:Hide()
+	w.cCraft = CreateFrame("Frame", nil, f)
+	w.cCraft:SetAllPoints(f)
+	w.cCraft:Hide()
+	local k1 = T.Text(w.cCraft, 11, T.c.dim, "LEFT")
+	k1:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -44)
+	k1:SetText(L("msg.codex.col.prof"))
+	local k2 = T.Text(w.cCraft, 11, T.c.dim, "LEFT")
+	k2:SetPoint("TOPLEFT", f, "TOPLEFT", 188, -44)
+	k2:SetText(L("msg.codex.col.cat"))
+	local k3 = T.Text(w.cCraft, 11, T.c.dim, "LEFT")
+	k3:SetPoint("TOPLEFT", f, "TOPLEFT", 398, -44)
+	k3:SetText(L("msg.codex.col.recipe"))
+	w.rProf = M.MakeRows(w.cCraft, "cprof", 12, top, 170, false, false)
+	w.rCCat = M.MakeRows(w.cCraft, "ccat", 188, top, 204, false, false)
+	w.rRec = M.MakeRows(w.cCraft, "crec", 398, top, 240, true, true)
 	local ht = T.Text(w.cHome, 13, T.c.text, "LEFT", true)
 	ht:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -44)
 	ht:SetText(L("msg.codex.home.title"))

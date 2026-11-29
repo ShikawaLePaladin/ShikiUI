@@ -234,14 +234,23 @@ aucune quete n'est identifiable dans pfQuest ; les cles d'instances (Dire Maul, 
 
 ## 10. Noms et langues
 
-* `D.en.i[id]` : nom anglais de l'objet (`GetItemInfo` n'est pas necessaire). 5590 des 6558 ids cites ont un nom ; les 968 autres restent SANS NOM (pfQuest ne les a pas : ids Turtle recents, objets
+* `D.en.i[id]` : nom anglais de l'objet (`GetItemInfo` n'est pas necessaire). 7130 des 8217 ids cites ont un nom ; les 1087 autres restent SANS NOM (pfQuest ne les a pas : ids Turtle recents, objets
   de test) : utiliser `GetItemInfo(id)` a l'execution, ou afficher `"item:" .. id`.
 * `D.fr.i[id]` : nom francais, SEULEMENT s'il existe, differe du nom anglais, et que le nom anglais de base de pfQuest (avant fusion Turtle) est identique au nom anglais fusionne (sinon l'entree a ete
-  reutilisee par Turtle et le francais decrirait un autre objet). 3608 noms. Repli : `D.fr.i[id] or D.en.i[id]`.
+  reutilisee par Turtle et le francais decrirait un autre objet). 4808 noms. Repli : `D.fr.i[id] or D.en.i[id]`.
 * Noms d'instances et de boss : champs `n` (anglais) et `f` (francais, si different). Pas de repli par id ; repli par champ : `inst.f or inst.n`.
 * Textes d'Atlas sans traduction : en-tetes `hd`, `ex`, `loc` (traduits par la table des zones quand le nom est une zone), `px`, noms de boss non PNJ. Les libelles `disc` ont 51 traductions manuelles
   (`discfr`) non verifiees en jeu.
 * Aucune qualite ni icone d'objet : `D.qual` et `D.icon` sont des tables vides reservees.
+
+### Metiers : `D.craft[cle]` et `D.craftorder`
+
+Un fichier `Craft_<Cle>.lua` par metier ; `cle` = nom anglais du metier (celui du client anglais). `D.craftorder` donne l'ordre d'affichage.
+
+`D.craft[cle] = { n, f, cat = { { n, f, m, r = { ligne, ... } } } }` (`f` : francais, `m` : masque de la categorie, section 2).
+
+Une ligne de recette : `{ objet, niveau, masque, nom, composant1, quantite1, ... }`. `objet` = 0 pour un enchantement (alors `nom` est son nom anglais,
+sinon `nom` = `false`) ; `niveau` = competence requise (0 si inconnu). Les ids d'objets et de composants ont leurs noms dans `D.en.i` / `D.fr.i`.
 
 ## 11. Ce qui n'est PAS dans les donnees
 

@@ -25,7 +25,7 @@ ShikiCodexData = {
 		fallback = "classic",
 	},
 	tiers = { neutral = 4, friendly = 5, honored = 6, revered = 7, exalted = 8 },
-	counts = { inst = 69, boss = 653, loot = 8221, pages = 135, pageitems = 2227, items = 6558, named = 5590, rep = 33, attune = 13 },
+	counts = { inst = 69, boss = 653, loot = 8221, pages = 135, pageitems = 2227, items = 8217, named = 7130, rep = 33, attune = 13 },
 	order = {
 		"BlackrockMountainEnt", "DireMaulEnt", "GnomereganEnt", "MaraudonEnt", "TheDeadminesEnt",
 		"UldamanEnt", "WailingCavernsEnt", "Azuregos", "Clackora", "Concavius", "Reaver", "FourDragons",
@@ -71,6 +71,11 @@ ShikiCodexData = {
 		[66] = "Guerrier, T0", [67] = "Poignets / Taille",
 	},
 	inst = {}, page = {}, sets = {}, rep = {}, attune = {},
+	craft = {},
+	craftorder = {
+		"Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring",
+		"Jewelcrafting", "Mining", "Cooking", "First Aid", "Survival", "Poisons",
+	},
 	qual = {}, icon = {},
 	en = { i = {}, q = {} },
 	fr = { i = {}, q = {} },
