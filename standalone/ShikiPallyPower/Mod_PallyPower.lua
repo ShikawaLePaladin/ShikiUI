@@ -2124,7 +2124,7 @@ function M.SyncSelfText()
 		local ch = "n"
 		for file, cid in pairs(M.SYNC_CLS) do
 			if cid == id then
-				local b = M.MyClassBless(file)
+				local b = M.MyClassBless(file) or M.OrigBless(UnitName("player"), file)
 				if b then ch = tostring(M.SYNC_BID[b]) end
 			end
 		end
