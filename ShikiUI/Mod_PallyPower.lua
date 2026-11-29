@@ -1805,6 +1805,40 @@ function M.MateBless(r)
 	end
 end
 
+-- Un tank marque quand il etait seul de sa classe garde une superieure (30 min, toute la classe). Des qu'un autre de la classe a une
+-- benediction differente, celle du tank passe en 10 min (meme benediction), sinon l'une ecraserait l'autre.
+function M.TankToSingle(file)
+	local done = false
+	for i = 1, M.nrost do
+		local t = M.roster[i]
+		local ta = t.file == file and M.IsTank(t.name) and M.assign[t.name]
+		if ta then
+			for j = 1, getn(M.BLESS) do
+				local b = M.BLESS[j]
+				if ta[b] and not M.IsSingle(ta, b) then
+					local clash = false
+					for k = 1, M.nrost do
+						local o = M.roster[k]
+						local oa = k ~= i and o.file == file and M.assign[o.name]
+						if oa and not oa[b] then
+							for n = 1, getn(M.BLESS) do
+								if oa[M.BLESS[n]] then clash = true end
+							end
+						end
+					end
+					if clash then
+						ta.sg = ta.sg or {}
+						ta.sg[b] = true
+						done = true
+						SUI.Print(L("msg.pallypower.tank10", t.name, L("msg.pallypower.bless." .. b)))
+					end
+				end
+			end
+		end
+	end
+	return done
+end
+
 -- Nouveaux arrivants (option pallypower.autonew) : chacun recoit sa benediction dans la grille. Seuls les joueurs arrives depuis la
 -- derniere lecture et SANS aucune benediction sont servis : les reglages existants ne bougent pas. La premiere lecture ne fait que noter.
 function M.AutoNew()
@@ -1853,6 +1887,9 @@ function M.AutoNew()
 				end
 			end
 		end
+	end
+	for i = 1, getn(new) do
+		if M.TankToSingle(new[i].file) then done = true end
 	end
 	if done then
 		saveAssign()
