@@ -886,10 +886,17 @@ function M.MiniList(Cx, c, z, px, py)
 	if M.miniKey == key and M.miniList and now < (M.miniNext or 0) then return M.miniList end
 	M.miniKey, M.miniNext = key, now + M.MINI_REFRESH
 	local out = {}
+	-- l'epingle posee depuis le Codex (ressource, monstre, quete) d'abord : elle a ete demandee, options de suivi ou non
+	local mine = Cx.pin
+	local mg = mine and Cx.PinHere(mine, c, z)
+	for k = 1, mg and getn(mg.pins) or 0 do
+		if getn(out) >= M.MINI_MAX then break end
+		tinsert(out, { d = mg.pins[k], zid = mg.zid, rec = mine, tracked = true })
+	end
 	local srcs = M.on and M.Recs(c, z, "mini") or {}
 	for s = 1, getn(srcs) do
 		local rec = srcs[s]
-		local g = Cx.PinHere(rec, c, z)
+		local g = not (mine and rec.id == mine.id) and Cx.PinHere(rec, c, z)
 		for k = 1, g and getn(g.pins) or 0 do
 			if getn(out) >= M.MINI_MAX then break end
 			tinsert(out, { d = g.pins[k], zid = g.zid, rec = rec, tracked = (rec.id or 0) >= 0 })
@@ -1067,10 +1074,18 @@ function M.MiniTick()
 	if mv and not mv:IsShown() then mv:Show() end
 end
 
+-- L'epingle du Codex a change : la liste de la minicarte est recomposee tout de suite
+function M.PinChanged()
+	M.miniKey, M.miniList = nil, nil
+	M.MiniSync()
+end
+
 -- Minuterie de la minicarte : seulement si l'option est active, le Codex aussi, et le module actif
 function M.MiniSync()
 	local Pl = SUI.Places
-	local want = codex() ~= nil and ((M.on and (C.Get("questtrack.mini") or C.Get("questtrack.minigivers"))) or (Pl and Pl.MiniWanted and Pl.MiniWanted())) and true or false
+	local Cx = codex()
+	local want = Cx ~= nil and ((M.on and (C.Get("questtrack.mini") or C.Get("questtrack.minigivers") or Cx.pin))
+		or (Pl and Pl.MiniWanted and Pl.MiniWanted())) and true or false
 	if want and not M.miniTask then
 		M.miniTask = SUI.Every(M.MINI_EVERY, M.MiniTick, "questtrack.mini")
 	elseif not want and M.miniTask then

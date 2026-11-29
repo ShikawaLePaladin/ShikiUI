@@ -2340,11 +2340,17 @@ function M.PinNext()
 end
 
 -- Epingle l'enregistrement rec (remplace la quete precedente)
+local function miniChanged()
+	local Q = SUI.QuestTrack
+	if Q and Q.PinChanged then Q.PinChanged() end
+end
+
 function M.PinSet(rec)
 	M.PinHideAll()
 	M.pin = rec
 	M.PinStore(M.PinClean(rec))
 	M.PinStart()
+	miniChanged()
 end
 
 -- Efface l'epingle (silent : sans message). La carte est remise sur la zone du joueur si elle est fermee, sinon a sa fermeture.
@@ -2353,6 +2359,7 @@ function M.PinOff(silent)
 	M.pin = nil
 	M.PinStore(nil)
 	M.PinHideAll()
+	miniChanged()
 	local wm = glob("WorldMapFrame")
 	if M.moved and not (wm and wm:IsShown()) then M.PinMapClosed() end
 	if provCount() > 0 then M.PinOnMapEvent() else M.PinStop(false) end
@@ -2596,6 +2603,7 @@ function M.PinRestore()
 	if rec then
 		M.pin = rec
 		M.PinStart()
+		miniChanged()
 	end
 end
 
