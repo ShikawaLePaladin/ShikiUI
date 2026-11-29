@@ -1848,6 +1848,7 @@ function M.PinEnter(p)
 	if d.lines then
 		for i = 1, getn(d.lines) do tt:AddLine(d.lines[i], T.c.text[1], T.c.text[2], T.c.text[3]) end
 	end
+	if p.useGame ~= true and M.pin and rec == M.pin then tt:AddLine(L("msg.codex.pin.clickhint"), T.c.dim[1], T.c.dim[2], T.c.dim[3]) end
 	tt:Show()
 end
 
@@ -1859,7 +1860,8 @@ end
 
 -- ---- fenetre des quetes d'une epingle
 M.POP_ROWS = 8
-M.POP_W = 250
+M.POP_W = 300
+M.POP_ACTS = 7       -- lignes d'action : retirer l'epingle, masquer de la carte, reafficher
 
 -- Noms d'une liste de references { kind, id } : "A, B, C" (4 au plus)
 local function refNames(list)
@@ -1944,6 +1946,14 @@ function M.PopBuild()
 		r:Hide()
 		f.rows[i] = r
 	end
+	f.acts = {}
+	for i = 1, M.POP_ACTS do
+		local b = T.Button(f, "", M.POP_W - 12, 18, function() M.PopAct(this) end)
+		b.label:SetWidth(M.POP_W - 20)
+		b.label:SetHeight(12)
+		b:Hide()
+		f.acts[i] = b
+	end
 	f:Hide()
 	M.pop = f
 	return f
@@ -1964,9 +1974,55 @@ function M.PopPick(r, button)
 	if e and e.id and e.id >= 0 then M.PinQuest(e.id) end
 end
 
--- Clic gauche sur une epingle : la liste de ses quetes ; clic droit : ferme la liste
+function M.PopAct(b)
+	local act = b.act
+	M.PopClose()
+	if not act then return end
+	local Q = SUI.QuestTrack
+	if act.what == "unpin" then
+		M.PinOff()
+	elseif act.what == "mask" and Q then
+		if M.pin and M.pin.id == act.id then M.PinOff(true) end
+		Q.MaskQuest(act.id, true)
+		SUI.Print(L("msg.codex.pop.masked", act.title))
+	elseif act.what == "unmask" and Q then
+		Q.MaskClear()
+		SUI.Print(L("msg.questtrack.unmasked"))
+	end
+	if M.win and M.win.f and M.win.f:IsShown() then M.Paint() end
+end
+
+-- Ce qu'on propose sous la liste d'une epingle : retirer l'epingle posee, masquer ses quetes, tout reafficher
+function M.PopActions(p)
+	local out = {}
+	local list = p.entries
+	local mine = M.pin ~= nil and p.rec == M.pin
+	if M.pin and not mine then
+		for i = 1, list and getn(list) or 0 do
+			if list[i].id == M.pin.id then mine = true end
+		end
+	end
+	if mine then tinsert(out, { what = "unpin", text = L("msg.codex.pin.btnoff") }) end
+	local Q = SUI.QuestTrack
+	if Q and Q.on and Q.MaskQuest then
+		local n = 0
+		for i = 1, list and getn(list) or 0 do
+			local e = list[i]
+			if e.id and e.id >= 0 and not e.place and n < M.POP_ACTS - 2 then
+				n = n + 1
+				local title = e.title or ("#" .. tostring(e.id))
+				tinsert(out, { what = "mask", id = e.id, title = title, text = L("msg.codex.pop.mask", title) })
+			end
+		end
+		if list and Q.MaskCount() > 0 then tinsert(out, { what = "unmask", text = L("msg.codex.pop.unmask", Q.MaskCount()) }) end
+	end
+	return out
+end
+
+-- Clic gauche sur une epingle : la liste de ses quetes et les actions ; clic droit : ferme la liste
 function M.PinClick(p, button)
-	if button == "RightButton" or not p.entries then
+	local mine = M.pin ~= nil and p.rec == M.pin
+	if button == "RightButton" or not (p.entries or mine) then
 		M.PopClose()
 		return
 	end
@@ -1976,10 +2032,14 @@ function M.PinClick(p, button)
 	end
 	local f = M.PopBuild()
 	if not f then return end
-	local list = p.entries
+	local list = p.entries or {}
 	local n = getn(list)
 	local shownN = n > M.POP_ROWS and M.POP_ROWS or n
-	f.head:SetText(p.data and p.data.head or L("msg.codex.pop.head", n))
+	if p.entries then
+		f.head:SetText(p.data and p.data.head or L("msg.codex.pop.head", n))
+	else
+		f.head:SetText(p.rec.t)      -- ressource ou monstre epingle : pas de liste, seulement l'action
+	end
 	for i = 1, M.POP_ROWS do
 		local r = f.rows[i]
 		local e = list[i]
@@ -1992,7 +2052,25 @@ function M.PinClick(p, button)
 			r:Hide()
 		end
 	end
-	f:SetHeight(30 + shownN * 17)
+	local acts = M.PopActions(p)
+	local top = 22 + shownN * 17 + 3
+	local na = 0
+	for i = 1, M.POP_ACTS do
+		local b = f.acts[i]
+		local a = acts[i]
+		if a then
+			na = na + 1
+			b.act = a
+			T.SetButtonText(b, a.text)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -top - (i - 1) * 20)
+			b:Show()
+		else
+			b.act = nil
+			b:Hide()
+		end
+	end
+	f:SetHeight(30 + shownN * 17 + (na > 0 and (na * 20 + 3) or 0))
 	f:ClearAllPoints()
 	local btn = glob("WorldMapButton")
 	local x = p:GetCenter()
@@ -2349,6 +2427,7 @@ end
 function M.PinSet(rec)
 	M.PinHideAll()
 	M.pin = rec
+	if rec.id and rec.id >= 0 and SUI.QuestTrack and SUI.QuestTrack.MaskQuest then SUI.QuestTrack.MaskQuest(rec.id, false) end
 	M.PinStore(M.PinClean(rec))
 	M.PinStart()
 	miniChanged()

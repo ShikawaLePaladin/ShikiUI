@@ -188,7 +188,43 @@ end
 -- "questtrack.hide" : cles "titre#niveau" des quetes retirees de la liste, separees par "|" (cle hors menu). Tout le reste du journal est affiche.
 -- "questtrack.arrowq" : cle de la quete visee par la fleche ("" = la plus proche). M.list reste le journal entier ; M.View() est ce qu'on montre.
 M.MAXHIDE = 60
-SUI.Config.Register({ ["questtrack.hide"] = "", ["questtrack.arrowq"] = "" })
+SUI.Config.Register({ ["questtrack.hide"] = "", ["questtrack.arrowq"] = "", ["questtrack.mask"] = "" })
+
+-- "questtrack.mask" : numeros des quetes masquees de la CARTE et de la minicarte ("12|345"), au clic sur une epingle
+M.MAXMASK = 200
+
+local function maskSet()
+	local s = C.Get("questtrack.mask")
+	if type(s) ~= "string" then return "" end
+	return s
+end
+
+function M.Masked(id)
+	if not id then return false end
+	return string.find("|" .. maskSet() .. "|", "|" .. id .. "|", 1, true) ~= nil
+end
+
+function M.MaskCount()
+	local n = 0
+	for _ in string.gfind(maskSet(), "[^|]+") do n = n + 1 end
+	return n
+end
+
+function M.MaskQuest(id, on)
+	if M.Masked(id) == (on and true or false) then return end
+	local key = tostring(id)
+	local arr = {}
+	for k in string.gfind(maskSet(), "[^|]+") do
+		if k ~= key then tinsert(arr, k) end
+	end
+	if on then tinsert(arr, key) end
+	while getn(arr) > M.MAXMASK do table.remove(arr, 1) end
+	C.Set("questtrack.mask", table.concat(arr, "|"))
+end
+
+function M.MaskClear()
+	C.Set("questtrack.mask", "")
+end
 
 function M.Key(e)
 	local k = string.gsub(e.title, "|", "")
@@ -440,6 +476,7 @@ function M.GiverRec(Cx, c, z)
 				local ok = (e.min == 0 or e.min <= pl + high) and (e.lvl == 0 or e.lvl >= pl - low)
 				if ok and e.races ~= 0 and rb and not hasBit(e.races, rb) then ok = false end
 				if ok and e.classes ~= 0 and cb and not hasBit(e.classes, cb) then ok = false end
+				if ok and M.Masked(e.id) then ok = false end
 				if ok then
 					local title = P.QuestTitle(e.id)
 					if title and not inLog(title) and not inLogId(P, e.id) then
@@ -766,10 +803,10 @@ function M.Recs(c, z, ctx)
 	local view = wantObj and M.View() or {}
 	for i = 1, getn(view) do
 		local rec = M.EntryRec(Cx, view[i])
-		if rec then tinsert(out, rec) end
+		if rec and not M.Masked(rec.id) then tinsert(out, rec) end
 		if ctx ~= "arrow" then
 			local gr = M.GreyEndRec(Cx, view[i])
-			if gr then tinsert(out, gr) end
+			if gr and not M.Masked(gr.id) then tinsert(out, gr) end
 		end
 	end
 	if wantGiv then
@@ -1853,7 +1890,8 @@ function M.OnKey(key, value)
 	if key == "questtrack.hide" or key == "questtrack.arrowq" then
 		M.LogPaint()
 	end
-	if key == "questtrack.pins" or key == "questtrack.givers" or key == "questtrack.giverlow" or key == "questtrack.giverhigh" or key == "questtrack.hide" then
+	if key == "questtrack.mask" then M.PinChanged() M.apick = 0 end
+	if key == "questtrack.mask" or key == "questtrack.pins" or key == "questtrack.givers" or key == "questtrack.giverlow" or key == "questtrack.giverhigh" or key == "questtrack.hide" then
 		local Cx = SUI.Codex
 		if Cx and Cx.PinOnMapEvent then Cx.PinOnMapEvent() end
 	end
@@ -1928,6 +1966,11 @@ function M.Command(rest)
 	end
 	if arg == "pick" then
 		M.OpenLog(nil)
+		return
+	end
+	if arg == "unmask" then
+		M.MaskClear()
+		SUI.Print(L("msg.questtrack.unmasked"))
 		return
 	end
 	if arg == "show" or arg == "hide" then

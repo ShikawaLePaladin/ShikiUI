@@ -15,6 +15,7 @@ SUI.AddStrings("fr", {
 	["opt.questtrack.giverlow"] = "Niveaux sous le tien",
 	["tip.questtrack.giverlow"] = "Les quetes de plus de ce nombre de niveaux sous le tien ne sont pas proposees.",
 	["msg.questtrack.givers"] = "Quetes a prendre",
+	["msg.questtrack.unmasked"] = "Les quetes masquees sont de nouveau sur la carte.",
 	["msg.questtrack.more"] = "... et %d autre(s)",
 	["opt.questtrack.mini"] = "Epingles sur la minicarte",
 	["tip.questtrack.mini"] = "Pose aussi les epingles (objectifs, rendus, donneurs !) sur la minicarte autour de toi. Demande le module Codex.",
@@ -83,7 +84,7 @@ SUI.AddStrings("fr", {
 	["opt.questtrack.zoneonly"] = "Liste : zone actuelle seulement",
 	["tip.questtrack.zoneonly"] = "N'affiche dans la liste a l'ecran que les quetes de la zone ou tu te trouves (d'apres les titres de zone du journal). Les epingles et la fleche ne changent pas.",
 	["msg.questtrack.status"] = "Suivi des quetes : %d quete(s) lue(s), liste affichee : %s. /sui quests show|hide",
-	["help.questtrack"] = "/sui quests [show|hide|pick|arrow] - suivi des quetes en cours (pick : ouvre le journal pour choisir ; arrow : cible d'essai 30 s pour la fleche)",
+	["help.questtrack"] = "/sui quests [show|hide|pick|arrow|unmask] - suivi des quetes en cours (pick : ouvre le journal pour choisir ; arrow : cible d'essai 30 s pour la fleche)",
 })
 
 SUI.AddStrings("en", {
@@ -99,6 +100,7 @@ SUI.AddStrings("en", {
 	["opt.questtrack.giverlow"] = "Levels below yours",
 	["tip.questtrack.giverlow"] = "Quests more than this many levels below yours are not offered.",
 	["msg.questtrack.givers"] = "Quests to pick up",
+	["msg.questtrack.unmasked"] = "Hidden quests are back on the map.",
 	["msg.questtrack.more"] = "... and %d more",
 	["opt.questtrack.mini"] = "Pins on the minimap",
 	["tip.questtrack.mini"] = "Also places the pins (objectives, turn-ins, ! givers) on the minimap around you. Needs the Codex module.",
@@ -167,5 +169,5 @@ SUI.AddStrings("en", {
 	["opt.questtrack.zoneonly"] = "List: current zone only",
 	["tip.questtrack.zoneonly"] = "Shows on screen only the quests of the zone you are in (from the quest log zone headers). Pins and the arrow are unchanged.",
 	["msg.questtrack.status"] = "Quest tracker: %d quest(s) read, list shown: %s. /sui quests show|hide",
-	["help.questtrack"] = "/sui quests [show|hide|pick|arrow] - current quest tracker (pick: open the quest log to choose; arrow: 30 s test target for the direction arrow)",
+	["help.questtrack"] = "/sui quests [show|hide|pick|arrow|unmask] - current quest tracker (pick: open the quest log to choose; arrow: 30 s test target for the direction arrow)",
 })
