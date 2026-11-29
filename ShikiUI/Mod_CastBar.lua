@@ -374,15 +374,18 @@ function M.OtherCast(guid, kind, spellId, ms)
 		local ok = false
 		if i == 1 then ok = (guid == M.targetGuid and M.cfg.target and f) else ok = (guid == M.focusGuid and M.cfg.focus and f) end
 		if ok then
+			-- Un boss lance des sorts instantanes PENDANT son incantation (Chromaggus : afflictions) : ils ne doivent ni la remplacer
+			-- ni la terminer. Seuls un debut avec une duree, ou la fin / l'echec du MEME sort, agissent sur la barre.
+			local other = f.spellId ~= nil and spellId ~= f.spellId
 			if kind == "start" or kind == "channel" then
-				if not (f.active and f.spellId == spellId and abs(now - f.t0) < 0.3) then
+				if (tonumber(ms) or 0) > 0 and not (f.active and f.spellId == spellId and abs(now - f.t0) < 0.3) then
 					local name, tex = M.SpellData(spellId)
 					M.Start(f, name or "", tex, now, now + (tonumber(ms) or 0) / 1000, kind == "channel", spellId)
 				end
 			elseif kind == "cast" then
-				if f.active and not f.chan then M.Finish(f, true) end
+				if f.active and not f.chan and not other then M.Finish(f, true) end
 			elseif kind == "fail" then
-				if f.active then M.Finish(f, false, L("msg.castbar.interrupted")) end
+				if f.active and not other then M.Finish(f, false, L("msg.castbar.interrupted")) end
 			end
 		end
 	end
