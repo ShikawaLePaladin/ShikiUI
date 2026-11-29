@@ -2454,6 +2454,7 @@ function M.PinResource(id)
 	end
 	M.PinSet(rec)
 	SUI.Print(L("msg.codex.pin.done", rec.t, M.PinZoneList(rec)))
+	SUI.Print(L("msg.codex.pin.minihint"))
 	if not SUI.InCombat() then M.PinShow(first) end
 	return true
 end
@@ -2611,7 +2612,13 @@ end
 -- Bouton "Epingler" de la fenetre : la quete choisie dans la liste des resultats
 function M.OnPinButton()
 	local id = M.selQuest
-	if not id then return end
+	if not id then
+		if M.tab == "search" and M.pin then
+			M.PinOff()
+			M.Paint()
+		end
+		return
+	end
 	if M.pin and M.pin.id == id then M.PinOff() else M.PinQuest(id) end
 	M.Paint()
 end
@@ -2646,8 +2653,9 @@ function M.PaintPin()
 			w.pin:SetPoint("TOPLEFT", w.f, "TOPLEFT", M.W - 12 - 128, -38)
 		end
 	end
-	if show and M.selQuest then
-		local label = L((M.pin and M.pin.id == M.selQuest) and "msg.codex.pin.btnoff" or "msg.codex.pin.btn")
+	local unpin = search and not M.selQuest and M.pin ~= nil
+	if (show and M.selQuest) or unpin then
+		local label = L((unpin or (M.pin and M.pin.id == M.selQuest)) and "msg.codex.pin.btnoff" or "msg.codex.pin.btn")
 		if w.pin.shownText ~= label then
 			w.pin.shownText = label
 			T.SetButtonText(w.pin, label)
@@ -3163,6 +3171,49 @@ function M.RowClick(b)
 	M.Paint()
 end
 
+-- Ligne de ressource ou de monstre : bouton "Voir sur la carte" a droite (le texte est raccourci d'autant)
+M.VIEWW = 124
+
+local function viewClick()
+	local row = this:GetParent()
+	local r = M.res[row.idx + M.off.res]
+	if not r then return end
+	M.selQuest = nil
+	if r.kind == "res" then M.PinResource(r.id) elseif r.kind == "mob" then M.PinMob(r.id) end
+	M.Paint()
+end
+
+local function viewEnter()
+	if not GameTooltip then return end
+	GameTooltip:SetOwner(this, "ANCHOR_LEFT")
+	GameTooltip:AddLine(L("msg.codex.pin.view"), T.c.text[1], T.c.text[2], T.c.text[3])
+	GameTooltip:AddLine(L("msg.codex.pin.viewtip"), T.c.dim[1], T.c.dim[2], T.c.dim[3], 1)
+	GameTooltip:Show()
+end
+
+local function viewLeave()
+	if GameTooltip then GameTooltip:Hide() end
+end
+
+function M.ViewButton(row, show)
+	if show and not row.view then
+		row.view = T.Button(row, L("msg.codex.pin.view"), M.VIEWW, M.RH - 3, viewClick)
+		row.view:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+		row.view:SetScript("OnEnter", viewEnter)
+		row.view:SetScript("OnLeave", viewLeave)
+		row.labelW = row.label:GetWidth()
+	end
+	if not row.view then return end
+	if show then
+		T.SetButtonText(row.view, L("msg.codex.pin.view"))
+		row.label:SetWidth(row.labelW - M.VIEWW - 4)
+		row.view:Show()
+	else
+		row.label:SetWidth(row.labelW)
+		row.view:Hide()
+	end
+end
+
 function M.MakeRows(parent, col, x, y, w, withIcon, withRate)
 	local rows = {}
 	for i = 1, M.NROWS do
@@ -3482,6 +3533,7 @@ function M.Paint()
 				local chosen = r.kind == "quest" and r.id == M.selQuest
 				local isItem = r.kind == "item" or r.kind == "res"
 				setRow(w.rRes[i], txt, chosen, isItem and r.id or nil)
+				M.ViewButton(w.rRes[i], r.kind == "res" or r.kind == "mob")
 				if isItem then M.QualityColor(w.rRes[i], r.id) elseif not chosen then w.rRes[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
 			else
 				setRow(w.rRes[i], nil)
