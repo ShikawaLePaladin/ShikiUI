@@ -248,7 +248,7 @@ local function rosterAdd(name, unit, file)
 	end
 	if M.nrost >= M.ROWS then return end
 	M.nrost = M.nrost + 1
-	M.roster[M.nrost] = { name = name, unit = unit, file = file or "WARRIOR" }
+	M.roster[M.nrost] = { name = name, unit = unit, file = file or "WARRIOR", unk = not file }
 end
 
 -- Ce que le jeu dit du groupe en ce moment (noms et classes). Un membre loin ou en train d'arriver peut etre annonce sans nom
@@ -319,6 +319,7 @@ function M.OnRoster()
 	if M.on and not M.demo then
 		M.ScanRoster()
 		M.PrunePeers()
+		M.AutoNew()
 	end
 end
 
@@ -1776,6 +1777,79 @@ function M.AutoAssign()
 	M.PaintRows()
 	if M.TeamPaint then M.TeamPaint() end
 	SUI.Print(L("msg.pallypower.autodone", M.nrost))
+end
+
+-- La grande benediction qu'un autre joueur de la meme classe a deja dans la grille (le choix fait a la main passe avant le plan).
+function M.MateBless(r)
+	for i = 1, M.nrost do
+		local o = M.roster[i]
+		if o.name ~= r.name and o.file == r.file and not o.unk then
+			local a = M.assign[o.name]
+			if a then
+				for j = 1, getn(M.BLESS) do
+					local b = M.BLESS[j]
+					if a[b] and not M.IsSingle(a, b) then return b end
+				end
+			end
+		end
+	end
+end
+
+-- Nouveaux arrivants (option pallypower.autonew) : chacun recoit sa benediction dans la grille. Seuls les joueurs arrives depuis la
+-- derniere lecture et SANS aucune benediction sont servis : les reglages existants ne bougent pas. La premiere lecture ne fait que noter.
+function M.AutoNew()
+	local first = M.seen == nil
+	local old = M.seen or {}
+	local solo = (M.seenN or 0) <= 1
+	local me = UnitName("player")
+	local unknown = getglobal("UNKNOWNOBJECT")
+	local now, new, n = {}, {}, 0
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		if not r.unk and r.name ~= EMPTY and r.name ~= unknown then
+			now[r.name] = true
+			n = n + 1
+			-- moi-meme : servi quand le groupe se forme
+			if not old[r.name] or (solo and r.name == me and M.nrost > 1) then tinsert(new, r) end
+		end
+	end
+	M.seen, M.seenN = now, n
+	if first or M.nrost < 2 or not C.Get("pallypower.autonew") then return end
+	local _, class = UnitClass("player")
+	if class ~= "PALADIN" then return end
+	local done = false
+	for i = 1, getn(new) do
+		local r = new[i]
+		local a = M.assign[r.name]
+		local has = false
+		for j = 1, getn(M.BLESS) do
+			if a and a[M.BLESS[j]] then has = true end
+		end
+		if not has then
+			local b = M.MateBless(r)
+			if b and M.Knows(b) then
+				a = asg(r.name)
+				a.sg, a.single = nil, nil
+				a[b] = true
+			else
+				M.AutoOne(r)
+				a = M.assign[r.name]
+			end
+			for j = 1, getn(M.BLESS) do
+				local k = M.BLESS[j]
+				if a and a[k] then
+					done = true
+					SUI.Print(L("msg.pallypower.joined", r.name, L("msg.pallypower.bless." .. k)))
+				end
+			end
+		end
+	end
+	if done then
+		saveAssign()
+		M.PaintCells()
+		M.PaintRows()
+		if M.TeamPaint then M.TeamPaint() end
+	end
 end
 
 function M.ToggleFlag(n, flag)
@@ -3357,6 +3431,7 @@ SUI.RegisterModule("pallypower", {
 		opt("mini", "bool", 16, true, { simple = true }),
 		opt("minilayout", "choice", 16.5, "row", { choices = { "row", "col", "grid" }, choiceText = miniText, simple = true }),
 		opt("autosingle", "bool", 17, false, { simple = true }),
+		opt("autonew", "bool", 17.5, true, { simple = true }),
 		opt("autosalv", "bool", 18, true),
 		opt("rebuff", "number", 12, 4, { min = 0, max = 9, step = 1, simple = true }),
 		opt("aura", "choice", 13, "none", { choices = { "none", "devotion", "retribution", "concentration", "shadow", "frost", "fire", "sanctity" },
