@@ -1524,6 +1524,7 @@ function M.ArrowUpdate()
 		f.tex:Hide()
 		f.txt:SetText("")
 		f.sub:SetText("")
+		f.subFor = nil      -- sinon le meme nom ne serait pas reecrit au retour de la cible
 		return
 	end
 	local dx, dy = (t.x - px) * t.w, (t.y - py) * t.h
