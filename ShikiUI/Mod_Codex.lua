@@ -3897,8 +3897,22 @@ end
 
 SUI.RegisterCategory("codex", 79)
 
+-- Donnees de quetes installees et activees : le module est alors allume tout seul (rien a faire pour le joueur).
+-- Le couper reste possible : "faux" differe alors du defaut, il est donc enregistre dans le profil.
+function M.DataInstalled()
+	local gn, gi = glob("GetNumAddOns"), glob("GetAddOnInfo")
+	if not gn or not gi then return false end
+	local main, quests = false, false
+	for i = 1, gn() do
+		local name, _, _, enabled = gi(i)
+		if enabled and name == P.ADDON then main = true end
+		if enabled and name == P.QADDON then quests = true end
+	end
+	return main and quests
+end
+
 SUI.RegisterModule("codex", {
-	default = false,
+	default = M.DataInstalled(),
 	cost = "light",
 	options = {
 		{ key = "codex.server", type = "choice", cat = "codex", label = "opt.codex.server", tip = "tip.codex.server",
