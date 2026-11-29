@@ -2387,12 +2387,14 @@ function E.Rebuild(g)
 		if f.vis then
 			n = n + 1
 			g.order[n] = f
-			if f.lastUnit ~= f.unit then
+			local oName, oClass = f.name, f.class
+			E.Info(g, f)
+			-- nouveau jeton, ou autre joueur sur le meme jeton : tout le cadre est repeint
+			if f.lastUnit ~= f.unit or f.name ~= oName or f.class ~= oClass then
 				f.lastUnit = f.unit
 				f.dI = true
 				E.Push(g, f)
 			end
-			E.Info(g, f)
 			if f.name ~= "" then g.names[f.name] = f end
 			local im = (E.mine.name == f.name) and E.mine.amount or 0      -- ma part de soin entrant suit le NOM, pas le jeton d unite
 			if (f.incMine or 0) ~= im then

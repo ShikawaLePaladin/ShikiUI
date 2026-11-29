@@ -284,6 +284,7 @@ end
 function M.ScanRoster()
 	M.rsig = M.RosterSig()
 	M.nrost = 0
+	for i = 1, M.ROWS do M.roster[i] = nil end      -- groupe qui retrecit : aucune ancienne entree ne reste (ligne fantome)
 	local nr = 0
 	local gnr = getglobal("GetNumRaidMembers")
 	if type(gnr) == "function" then nr = gnr() or 0 end
