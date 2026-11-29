@@ -1686,6 +1686,7 @@ function M.PinClean(rec)
 		if i > 16 then break end
 		if type(z) == "table" and type(z.en) == "string" and z.en ~= "" then
 			local g = { en = z.en, fr = type(z.fr) == "string" and z.fr or nil, map = (z.map == 1 or z.map == 2) and z.map or nil, pins = {} }
+			g.zid = type(z.zid) == "number" and z.zid or nil     -- la minicarte en a besoin (taille de la zone)
 			if g.map and type(z.pins) == "table" then
 				for k = 1, getn(z.pins) do
 					local p = z.pins[k]
