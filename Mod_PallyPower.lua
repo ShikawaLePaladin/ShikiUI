@@ -251,7 +251,39 @@ local function rosterAdd(name, unit, file)
 	M.roster[M.nrost] = { name = name, unit = unit, file = file or "WARRIOR" }
 end
 
+-- Ce que le jeu dit du groupe en ce moment (noms et classes). Un membre loin ou en train d'arriver peut etre annonce sans nom
+-- ou sans classe, sans nouvel evenement ensuite : la liste restait fausse jusqu'au /reload.
+function M.RosterSig()
+	local out, n = {}, 0
+	local gnr = getglobal("GetNumRaidMembers")
+	local nr = type(gnr) == "function" and gnr() or 0
+	if nr > 0 then
+		local gri = getglobal("GetRaidRosterInfo")
+		for i = 1, gri and nr or 0 do
+			local name, _, _, _, _, file = gri(i)
+			n = n + 1
+			out[n] = tostring(name) .. ":" .. tostring(file)
+		end
+	else
+		local gnp = getglobal("GetNumPartyMembers")
+		local np = type(gnp) == "function" and gnp() or 0
+		for i = 1, np do
+			local u = "party" .. i
+			local _, file = UnitClass(u)
+			n = n + 1
+			out[n] = tostring(UnitName(u)) .. ":" .. tostring(file)
+		end
+	end
+	return table.concat(out, ",")
+end
+
+-- Relit la liste si le groupe a change depuis la derniere lecture.
+function M.CheckRoster()
+	if M.on and not M.demo and M.rsig and M.RosterSig() ~= M.rsig then M.OnRoster() end
+end
+
 function M.ScanRoster()
+	M.rsig = M.RosterSig()
 	M.nrost = 0
 	local nr = 0
 	local gnr = getglobal("GetNumRaidMembers")
@@ -2835,6 +2867,7 @@ end
 function M.CastGreater(b)
 	if not M.on then return false end
 	if UnitIsDeadOrGhost("player") then return false end
+	M.CheckRoster()
 	if M.nrost == 0 then M.ScanRoster() end
 	local st = M.MiniScan()
 	local s = st[b]
@@ -2858,6 +2891,7 @@ end
 function M.CastNext(b)
 	if not M.on then return false end
 	if UnitIsDeadOrGhost("player") then return false end
+	M.CheckRoster()
 	if M.nrost == 0 then M.ScanRoster() end
 	local st = M.MiniScan()
 	-- d'abord les benedictions de classe, puis les simples (10 min) : sinon la benediction de classe ecraserait la simple d'un autre joueur de la classe
@@ -3158,6 +3192,7 @@ M.AURA_EV = { "PLAYER_AURAS_CHANGED", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ALIVE",
 
 function M.MiniTick()
 	if not M.on then return end
+	M.CheckRoster()
 	M.AuraTick()
 	if not C.Get("pallypower.mini") then
 		if M.mini then M.mini:Hide() end
