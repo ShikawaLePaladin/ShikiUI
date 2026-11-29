@@ -327,8 +327,8 @@ end
 function M.PrunePeers()
 	local here = {}
 	for i = 1, M.nrost do here[M.roster[i].name] = true end
-	local lists = { M.peers, M.peerKnown, M.peerSingle, M.peerFree, M.peerTanks, M.peerNormal }
-	for i = 1, 6 do
+	local lists = { M.peers, M.peerKnown, M.peerSingle, M.peerFree, M.peerTanks, M.peerNormal, M.peerTalent }
+	for i = 1, 7 do
 		local t = lists[i]
 		if t then
 			for name in pairs(t) do
@@ -1547,6 +1547,42 @@ function M.SetPref(name, word)
 	SUI.Print(L("msg.pallypower.pref.set", name, L("msg.pallypower.bless." .. b)))
 end
 
+-- Points dans le talent "Improved Blessings" (Sagesse / Puissance) : le mien est lu dans l'arbre (3, 1), celui des autres dans leur SELF.
+M.peerTalent = {}      -- [nom] = points
+function M.BlessTalent(name)
+	if name ~= UnitName("player") then return M.peerTalent[name] or 0 end
+	local gti = getglobal("GetTalentInfo")
+	if type(gti) ~= "function" then return 0 end
+	local ok, _, _, _, _, rank = pcall(gti, 3, 1)
+	if ok and type(rank) == "number" then return rank end
+	return 0
+end
+
+-- Qui prend Sagesse / Puissance grace a son talent : le plus de points, sans priver le raid d'une benediction que lui seul connait.
+local function talentPick(free, want, chosen)
+	local best, score
+	for k = 1, getn(free) do
+		local p = free[k]
+		local pts = M.BlessTalent(p)
+		if not chosen[p] and pts > 0 and slotKnown(p, "mw") then
+			local alone = false
+			for i = 1, getn(want) do
+				local s = want[i]
+				if s ~= "mw" and slotKnown(p, s) then
+					local other = false
+					for j = 1, getn(free) do
+						if free[j] ~= p and slotKnown(free[j], s) then other = true end
+					end
+					if not other then alone = true end
+				end
+			end
+			local n = pts * 100 - k
+			if not alone and (not score or n > score) then best, score = p, n end
+		end
+	end
+	return best
+end
+
 -- Benediction que donne deja ce paladin (pour qu'il la garde).
 local function heldSlot(name)
 	for i = 1, getn(M.CORDER) do
@@ -1597,7 +1633,8 @@ local function fixedCover(fixed, r)
 	return covered
 end
 
--- Quel paladin tient quelle benediction superieure : les plus rares d'abord, chacun garde la sienne, la Salut de preference a moi.
+-- Quel paladin tient quelle benediction superieure : priorites reglees, puis Sagesse / Puissance au talent, puis les plus rares d'abord ;
+-- chacun garde la sienne, et la Salut va de preference aux autres paladins que moi.
 local function pickSlots(free, fixed)
 	local taken = {}
 	for i = 1, getn(fixed) do
@@ -1651,8 +1688,9 @@ local function pickSlots(free, fixed)
 			local p = free[k]
 			if not chosen[p] and slotKnown(p, s) then
 				local n = 100 - k
-				if held[p] == s then n = n + 10000 end
-				if s == "salv" and p == UnitName("player") then n = n + 1000 end
+				local mySalv = s == "salv" and p == UnitName("player")      -- je passe en dernier pour la Salut
+				if held[p] == s and not mySalv then n = n + 10000 end
+				if mySalv then n = n - 1000 end
 				for i = 1, getn(want) do
 					if want[i] ~= s and slotKnown(p, want[i]) then n = n - 100 end
 				end
@@ -1660,6 +1698,12 @@ local function pickSlots(free, fixed)
 			end
 		end
 		if best then chosen[best] = s used[s] = true end
+	end
+	for i = 1, getn(want) do
+		if want[i] == "mw" and not used.mw then
+			local p = talentPick(free, want, chosen)
+			if p then chosen[p] = "mw" used.mw = true end
+		end
 	end
 	local byCap = {}
 	for i = 1, getn(want) do
@@ -2152,8 +2196,9 @@ end
 function M.SyncSelfText()
 	local s = "SELF "
 	local order = { "wisdom", "might", "salvation", "light", "kings", "sanctuary" }      -- ids PLPWR 0 a 5
+	local pts = math.min(9, M.BlessTalent(UnitName("player")))
 	for i = 1, 6 do
-		s = s .. (M.Knows(order[i]) and "10" or "nn")
+		s = s .. (M.Knows(order[i]) and ("1" .. (i <= 2 and pts or 0)) or "nn")
 	end
 	s = s .. "@"
 	for id = 0, 9 do
@@ -2363,6 +2408,8 @@ function M.OnAddon(ev, a1, a2, a3, a4)
 				if pr ~= "" and pr ~= "nn" then k[i] = true end
 			end
 			M.peerKnown[sender] = k
+			-- caractere apres le rang = points de talent (Sagesse = 2e, Puissance = 4e)
+			M.peerTalent[sender] = math.max(tonumber(strsub(kn, 2, 2)) or 0, tonumber(strsub(kn, 4, 4)) or 0)
 		end
 		changed = true
 	elseif strsub(a2, 1, 7) == "ASSIGN " then
