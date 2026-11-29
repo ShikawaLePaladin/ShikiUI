@@ -1411,6 +1411,15 @@ function M.Knows(b)
 	return (icons and (icons["s:" .. b] or icons["g:" .. b])) and true or false
 end
 
+-- Vrai quand mon grimoire est lu et ne contient AUCUNE benediction (paladin de niveau 1 a 3).
+function M.KnowsNone()
+	if not M.known then return false end
+	for j = 1, getn(M.BLESS) do
+		if M.Knows(M.BLESS[j]) then return false end
+	end
+	return true
+end
+
 M.peerTanks = {}      -- [nom] = true : tank annonce par le chef avec l'addon PallyPower (messages TANK / CLTNK), pour la session
 function M.IsTank(name)
 	local a = M.assign and M.assign[name]
@@ -2509,7 +2518,7 @@ function M.TeamOnAssign(sender, cid, bid, quiet)
 	local file = fileOfCid(cid)
 	if not file then return end
 	local b = (bid >= 0) and bessOfBid(bid) or nil
-	if b and not M.Knows(b) then return end
+	if b and not M.Knows(b) and not M.KnowsNone() then return end
 	M.ApplyClassAssign(file, b, false)
 	if quiet and not M.classes[file] then return end      -- MASSIGN : un message par classe presente seulement
 	SUI.Print(L("msg.pallypower.team.recv", sender, className(file), b and L("msg.pallypower.bless." .. b) or L("msg.pallypower.team.tip.none")))
@@ -2535,10 +2544,21 @@ function M.TeamPaladins()
 	return out
 end
 
+-- Cet autre paladin a-t-il annonce qu'il ne connait aucune benediction ?
+function M.PeerKnowsNone(name)
+	local k = M.peerKnown[name]
+	if not k then return false end
+	for i = 0, 5 do
+		if k[i] then return false end
+	end
+	return true
+end
+
 function M.TeamKnows(name, b)
 	if name == UnitName("player") then return M.Knows(b) end
 	local k = M.peerKnown[name]
 	if not k then return true end
+	if M.testTeam and M.PeerKnowsNone(name) then return true end      -- /sui pp essai : comptes comme sachant tout
 	return k[M.SYNC_BID[b]] and true or false
 end
 
@@ -2626,6 +2646,7 @@ function M.TeamAuto()
 	local all = M.TeamPaladins()
 	for i = 1, getn(all) do
 		if M.CanOrder(all[i]) then tinsert(pal, all[i]) else SUI.Print(L("msg.pallypower.team.nolead", all[i])) end
+		if not M.testTeam and M.PeerKnowsNone(all[i]) then SUI.Print(L("msg.pallypower.team.noskill", all[i])) end
 	end
 	if getn(pal) < 2 then
 		M.AutoAssign()
@@ -3529,6 +3550,9 @@ SUI.RegisterCommand("pp", function(rest)
 		M.AuraNext()
 	elseif rest == "team" then
 		M.TeamToggle()
+	elseif rest == "essai" or rest == "test" then
+		M.testTeam = not M.testTeam
+		SUI.Print(L(M.testTeam and "msg.pallypower.team.teston" or "msg.pallypower.team.testoff"))
 	elseif rest == "tank" or rest == "single" then
 		M.TargetFlag(rest)
 	elseif rest == "clear" then
