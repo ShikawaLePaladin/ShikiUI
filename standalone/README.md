@@ -16,6 +16,14 @@ Deux modules de ShikiUI sont aussi disponibles **seuls**, pour les joueurs qui n
 
 Le jeu peut être en français ou en anglais : les textes suivent la langue du client.
 
+## Mise à jour avec OctoLauncher
+
+Pour que **ShikiPallyPower** se mette à jour tout seul, ajoute ce lien dans OctoLauncher :
+
+`https://github.com/ShikawaLePaladin/ShikiUI/tree/pallypower`
+
+Si tu l'avais copié à la main, supprime d'abord le dossier `Interface/AddOns/ShikiPallyPower` (les réglages sont conservés), puis ajoute le lien.
+
 ## Réglages
 
 Le module est entièrement configurable, comme dans ShikiUI complet :
