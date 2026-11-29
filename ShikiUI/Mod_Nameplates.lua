@@ -570,6 +570,20 @@ function M.SetMark(s)
 	ri:SetPoint("BOTTOM", s.f, "TOP", 0, M.cfg.name and 14 or 2)
 end
 
+-- Plaques qui se chevauchent : au meme niveau, le client melange leurs fonds, barres et textes. Chaque emplacement a donc
+-- sa tranche de niveaux (3 par plaque), et la cible passe devant toutes. 1.12 : le niveau d'un parent ne descend pas aux enfants.
+M.LEVELS = 40
+function M.SetLevel(s, isT)
+	local slot = isT and M.LEVELS or (s.i - 1) - math.floor((s.i - 1) / M.LEVELS) * M.LEVELS
+	local base = 2 + slot * 3
+	if base == s.level then return end
+	s.level = base
+	s.f:SetFrameLevel(base)
+	s.bar:SetFrameLevel(base + 1)
+	s.cb:SetFrameLevel(base + 1)
+	s.cbar:SetFrameLevel(base + 2)
+end
+
 function M.Assign(plate)
 	-- limite : hors combat (ville pleine d'allies, plaques "nom seul" legeres) on prend toutes les plaques disponibles ;
 	-- en combat (gros pull) on s'en tient a maxplates
@@ -591,6 +605,8 @@ function M.Assign(plate)
 	s.f:ClearAllPoints()
 	s.f:SetPoint("CENTER", plate, "CENTER", 0, 0)
 	s.f:Show()
+	s.level = nil          -- SetParent a pu changer les niveaux
+	M.SetLevel(s, false)
 	M.SetMark(s)
 	M.Rebind(s, plate:GetName(1))
 	return s
@@ -966,6 +982,7 @@ function M.UpdateTarget(s, plate)
 		s.lastScale = scale
 		s.f:SetScale(scale)
 	end
+	M.SetLevel(s, isT)
 	M.PaintBorder(s, isT)
 	return isT
 end
