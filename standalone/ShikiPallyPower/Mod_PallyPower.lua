@@ -1782,9 +1782,10 @@ end
 
 -- La grande benediction qu'un autre joueur de la meme classe a deja dans la grille (le choix fait a la main passe avant le plan).
 function M.MateBless(r)
+	if M.IsTank(r.name) then return end
 	for i = 1, M.nrost do
 		local o = M.roster[i]
-		if o.name ~= r.name and o.file == r.file and not o.unk then
+		if o.name ~= r.name and o.file == r.file and not o.unk and not M.IsTank(o.name) then
 			local a = M.assign[o.name]
 			if a then
 				for j = 1, getn(M.BLESS) do
