@@ -706,6 +706,7 @@ end
 
 -- Texte d'une ligne ("~" devant = estime).
 function M.Value(key)
+	if M.inInspect then return M.InspectValue(key) end
 	local spec = ROWS[key]
 	local v = spec.v(M.S)
 	if v ~= "" and M.IsEst(spec) then return "~" .. v end
@@ -716,7 +717,7 @@ end
 function M.Preset(role)
 	local rp = M.ROLE_PANELS[role]
 	if rp then return rp end
-	local _, class = UnitClass("player")
+	local _, class = UnitClass(M.inInspect and M.inspUnit or "player")
 	return M.CLASS_PANELS[class] or M.DEFAULT_PANELS
 end
 
@@ -769,7 +770,7 @@ function M.SaveSel()
 		g = {}
 		C.SetGlobal("charstats", g)
 	end
-	local key = C.CharKey()
+	local key = M.inInspect and "#inspect" or C.CharKey()
 	if not g[key] then
 		local n = 0
 		for _ in pairs(g) do n = n + 1 end
@@ -924,6 +925,7 @@ function M.Layout()
 	elseif n > maxv then
 		foot = L("msg.charstats.scroll", sc + 1, sc + nv, n)
 	end
+	if foot == "" and M.inInspect then foot = L("msg.charstats.insp_sub", M.inspItems or 0) end
 	M.foot:SetText(foot)
 	p:SetWidth(cfg.width)
 	p:SetHeight(HEAD_H + nv * ROW_H + ((foot ~= "") and FOOT_H or 0) + 8)
@@ -972,8 +974,10 @@ end
 
 function M.Refresh()
 	if not M.panel or not M.panel:IsVisible() then return end
-	local ok, err = pcall(M.Compute)
-	if not ok then M.Fail("compute", err) return end
+	if not M.inInspect then
+		local ok, err = pcall(M.Compute)
+		if not ok then M.Fail("compute", err) return end
+	end
 	local ok2, err2 = pcall(M.BuildEntries)
 	if not ok2 then M.Fail("entries", err2) return end
 	local ok3, err3 = pcall(M.Layout)
@@ -1001,6 +1005,12 @@ function M.RowEnter()
 	local c, d, w = T.c.text, T.c.dim, T.c.warn
 	gt:SetOwner(r, "ANCHOR_RIGHT")
 	gt:SetText(M.Label(key), c[1], c[2], c[3])
+	if M.inInspect then
+		local k = (M.InspectValue(key) == "-") and "msg.charstats.insp_na" or "msg.charstats.insp_tip"
+		gt:AddLine(L(k), d[1], d[2], d[3], 1)
+		gt:Show()
+		return
+	end
 	if M.IsEst(spec) then
 		if spec.tip then gt:AddLine(L(spec.tip), d[1], d[2], d[3], 1) end
 		gt:AddLine(L("msg.charstats.t_est"), w[1], w[2], w[3], 1)
@@ -1048,30 +1058,18 @@ function M.ApplyOptions()
 end
 
 -- ---------------------------------------------------------------- construction (une seule fois, hors combat)
-function M.Build()
-	if M.built then return end
-	local cf = getglobal("CharacterFrame")
-	if not cf then return end                    -- pas d'interface Blizzard (hors jeu) : le module reste inactif
-	local par = getglobal("PaperDollFrame") or cf    -- visible seulement sur l'onglet Personnage
-	M.cf, M.par = cf, par
-	M.ReadConfig()
-	local p = CreateFrame("Frame", "ShikiUI_CharStats", par)
-	p:SetWidth(M.cfg.width)
-	p:SetHeight(60)
-	local lv = par:GetFrameLevel()
-	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
+-- Corps d'un volet (boutons role / choisir, pied, lignes) ; 'call' execute les scripts (personnage : M.Call ; inspection : avec son contexte).
+function M.BuildBody(p, lines, call)
 	T.Backdrop(p, T.c.bg, T.c.border)
 	p:EnableMouse(true)
 	p:EnableMouseWheel(true)
-	p:SetScript("OnMouseWheel", function() M.Call("wheel", M.OnWheel, arg1) end)
-	p:SetScript("OnShow", function() M.Call("show", M.OnShow) end)
-	M.panel = p
-	M.edBtn = T.Button(p, "", 80, 18, function(b, m) M.Call("edit", M.OnEditClick) end)
-	M.edBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -4)
-	M.roBtn = T.Button(p, "", 100, 18, function(b, m) M.Call("role", M.OnRoleClick, b, m) end)
-	M.roBtn:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -4)
-	M.foot = T.Text(p, 10, T.c.dim, "LEFT")
-	M.foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 8, 5)
+	p:SetScript("OnMouseWheel", function() call("wheel", M.OnWheel, arg1) end)
+	local edBtn = T.Button(p, "", 80, 18, function(b, m) call("edit", M.OnEditClick) end)
+	edBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -4)
+	local roBtn = T.Button(p, "", 100, 18, function(b, m) call("role", M.OnRoleClick, b, m) end)
+	roBtn:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -4)
+	local foot = T.Text(p, 10, T.c.dim, "LEFT")
+	foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 8, 5)
 	for i = 1, NLINE do
 		local ln = CreateFrame("Button", nil, p)
 		local y = -(HEAD_H + (i - 1) * ROW_H)
@@ -1090,13 +1088,31 @@ function M.Build()
 		ln.label:SetPoint("LEFT", ln, "LEFT", 4, 0)
 		ln.label:SetPoint("RIGHT", ln.value, "LEFT", -6, 0)
 		ln.label:SetHeight(ROW_H)
-		ln:SetScript("OnEnter", function() M.Call("enter", M.RowEnter) end)
-		ln:SetScript("OnLeave", function() M.Call("leave", M.RowLeave) end)
-		ln:SetScript("OnClick", function() M.Call("click", M.LineClick, this) end)
-		ln:SetScript("OnMouseWheel", function() M.Call("wheel", M.OnWheel, arg1) end)
+		ln:SetScript("OnEnter", function() call("enter", M.RowEnter) end)
+		ln:SetScript("OnLeave", function() call("leave", M.RowLeave) end)
+		ln:SetScript("OnClick", function() call("click", M.LineClick, this) end)
+		ln:SetScript("OnMouseWheel", function() call("wheel", M.OnWheel, arg1) end)
 		ln:Hide()
-		M.lines[i] = ln
+		lines[i] = ln
 	end
+	return edBtn, roBtn, foot
+end
+
+function M.Build()
+	if M.built then return end
+	local cf = getglobal("CharacterFrame")
+	if not cf then return end                    -- pas d'interface Blizzard (hors jeu) : le module reste inactif
+	local par = getglobal("PaperDollFrame") or cf    -- visible seulement sur l'onglet Personnage
+	M.cf, M.par = cf, par
+	M.ReadConfig()
+	local p = CreateFrame("Frame", "ShikiUI_CharStats", par)
+	p:SetWidth(M.cfg.width)
+	p:SetHeight(60)
+	local lv = par:GetFrameLevel()
+	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
+	p:SetScript("OnShow", function() M.Call("show", M.OnShow) end)
+	M.panel = p
+	M.edBtn, M.roBtn, M.foot = M.BuildBody(p, M.lines, M.Call)
 	local btn = T.Button(par, "", 46, 16, function(b, m) M.Call("toggle", M.OnToggle) end)
 	if type(lv) == "number" then btn:SetFrameLevel(lv + 6) end
 	M.btn = btn
@@ -1267,7 +1283,6 @@ end
 -- ---------------------------------------------------------------- inspection : stats de l'EQUIPEMENT du joueur inspecte
 -- Le client 1.12 ne donne ni les stats, ni les talents, ni les buffs d'un autre joueur : on additionne ce que disent les infobulles de
 -- son equipement (objets, enchantements, bonus de set actifs). Motifs ANGLAIS, comme ReadLines.
-local IW, IRH, ILINES = 200, 13, 40
 local SCHOOLS = { "Fire", "Nature", "Frost", "Shadow", "Arcane" }
 M.INSPPATS = {
 	{ "^%+(%d+) Strength", "str" }, { "^%+(%d+) Agility", "agi" }, { "^%+(%d+) Stamina", "sta" }, { "^%+(%d+) Intellect", "int" },
@@ -1281,15 +1296,6 @@ M.INSPPATS = {
 	{ "^%+(%d+) Shadow Resistance", "rshadow" }, { "^%+(%d+) Arcane Resistance", "rarcane" }, { "^%+(%d+) All Resistances", "allres" },
 	{ "^%+(%d+) Spell Damage and Healing", "sp" }, { "^Spell Damage %+(%d+)", "sp" }, { "^Healing Spells %+(%d+)", "heal" },
 }
-M.INSP = {
-	{ "msg.charstats.p_base", { "armor", "str", "agi", "sta", "int", "spi", "hp", "mana" } },
-	{ "msg.charstats.p_melee", { "ap", "rap", "hit", "crit", "apen" } },
-	{ "msg.charstats.p_spell", { "sp", "heal", "shit", "scrit", "mp5", "spen", "haste" } },
-	{ "msg.charstats.p_defense", { "defense", "dodge", "parry", "block", "bv" } },
-	{ "msg.charstats.insp_res", { "rfire", "rnature", "rfrost", "rshadow", "rarcane" } },
-}
-M.INSPPCT = { hit = true, crit = true, shit = true, scrit = true, haste = true, dodge = true, parry = true, block = true }
-
 local function matchLine(sum, pats, text)
 	for k = 1, getn(pats) do
 		local _, _, v = strfind(text, pats[k][1])
@@ -1344,87 +1350,122 @@ function M.InspectScan(unit)
 	return sum, items
 end
 
+-- Le volet d'inspection est le MEME que celui du personnage (sections, lignes, role, "Choisir", defilement) : on echange le temps d'un
+-- appel les champs d'affichage de M avec ceux de M.iv, et M.Value lit les totaux de l'equipement.
+local VIEW = { "panel", "lines", "foot", "roBtn", "edBtn", "cf", "S", "scroll", "ne", "nv", "sel", "edit", "ek", "ep", "ekey" }
+
+function M.WithInspect(name, fn, a, b)
+	if not M.iv or M.inInspect then return end
+	local save = {}
+	for i = 1, getn(VIEW) do
+		local k = VIEW[i]
+		save[k] = M[k]
+		M[k] = M.iv[k]
+	end
+	M.inInspect = true
+	local ok, err = pcall(fn, a, b)
+	M.inInspect = false
+	for i = 1, getn(VIEW) do
+		local k = VIEW[i]
+		M.iv[k] = M[k]
+		M[k] = save[k]
+	end
+	if not ok then M.Fail("inspect " .. name, err) end
+end
+
+-- cle de ligne -> total de l'equipement ; une ligne absente d'ici ne peut pas etre connue pour un autre joueur ("-")
+local IPLUS = { str = "str", agi = "agi", sta = "sta", int = "int", spi = "spi", armor = "armor", ap = "ap", sp = "sp", mp5 = "mp5",
+	hp = "hp", manamax = "mana", spen = "spen", apen = "apen", defense = "defense", bval = "bv" }
+local IPCT = { hit = "hit", rhit = "hit", crit = "crit", rcrit = "crit", shit = "shit", scrit = "scrit", hcrit = "scrit", haste = "haste",
+	dodge = "dodge", parry = "parry", block = "block", dodgeb = "dodge", parryb = "parry", blockb = "block" }
+
+function M.InspectValue(key)
+	local sum = M.inspSum or {}
+	if IPLUS[key] then return "+" .. (sum[IPLUS[key]] or 0) end
+	if IPCT[key] then return pct(sum[IPCT[key]] or 0) end
+	if key == "rap" then return "+" .. ((sum.ap or 0) + (sum.rap or 0)) end
+	if key == "healb" or key == "hpow" then return "+" .. ((sum.heal or 0) + (sum.sp or 0)) end
+	if key == "sbhit" then return pct(R.SpellHit(BOSSDIFF, sum.shit or 0)) end
+	if key == "sneed" then
+		local v = 99 - R.SpellBase(BOSSDIFF) - (sum.shit or 0)
+		if v < 0 then v = 0 end
+		return pct(v)
+	end
+	if key == "res" then
+		return (sum.rfire or 0) .. " / " .. (sum.rnature or 0) .. " / " .. (sum.rfrost or 0) .. " / " .. (sum.rshadow or 0) .. " / " .. (sum.rarcane or 0)
+	end
+	if key == "norange" then return "" end
+	return "-"
+end
+
+-- Etat minimal lu par la composition des sections (M.PANEL_ROWS).
+function M.InspectState(sum, unit)
+	local _, class = UnitClass(unit)
+	return { class = class, dual = false, hasDmg = false, hasRanged = class == "HUNTER" or class == "ROGUE" or class == "WARRIOR",
+		canParry = M.CANPARRY[class] and true or false, canBlock = (M.CANBLOCK[class] and (sum.bv or 0) > 0) and true or false,
+		mana = M.MANAREG[class] and true or nil, spen = sum.spen or 0, apen = sum.apen or 0 }
+end
+
+-- Selection propre a l'inspection (memorisee) ; en role "auto" jamais modifie, les sections suivent la classe du joueur inspecte.
+function M.InspectSel()
+	local g = C.GetGlobal("charstats")
+	local rec = type(g) == "table" and g["#inspect"] or nil
+	if type(rec) == "table" then
+		local sec, off = {}, {}
+		if type(rec.sec) == "table" then for k, v in pairs(rec.sec) do if v and M.PANELSET[k] then sec[k] = true end end end
+		if type(rec.off) == "table" then for k, v in pairs(rec.off) do if v then off[k] = true end end end
+		M.iv.sel = { role = validRole(rec.role) and rec.role or "auto", sec = sec, off = off }
+		return
+	end
+	M.iv.sel = { role = "auto", sec = {}, off = {} }
+	M.WithInspect("sel", function() M.SetSections(M.Preset("auto")) end)
+end
+
+function M.InspectPlace()
+	local p, cf = M.iv.panel, M.iv.cf
+	p:ClearAllPoints()
+	if M.cfg.side == "left" then
+		p:SetPoint("TOPRIGHT", cf, "TOPLEFT", INS_L - GAP, -INS_T)
+	else
+		p:SetPoint("TOPLEFT", cf, "TOPRIGHT", GAP - INS_R, -INS_T)
+	end
+end
+
 function M.InspectBuild()
-	if M.insp then return end
+	if M.iv then return end
 	local frame = getglobal("InspectFrame")
 	if not frame then return end                -- interface d'inspection pas encore chargee par le jeu
 	local par = getglobal("InspectPaperDollFrame") or frame
-	local p = CreateFrame("Frame", "ShikiUI_InspectStats", par)
-	p:SetWidth(IW)
-	p:SetHeight(60)
 	local lv = par:GetFrameLevel()
+	local p = CreateFrame("Frame", "ShikiUI_InspectStats", par)
+	p:SetWidth(M.cfg.width)
+	p:SetHeight(60)
 	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
-	T.Backdrop(p, T.c.bg, T.c.border)
-	p:EnableMouse(true)
-	p.title = T.Text(p, 11, T.c.text, "LEFT")
-	p.title:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -7)
-	p.sub = T.Text(p, 9, T.c.dim, "LEFT")
-	p.sub:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -21)
-	p.l, p.v = {}, {}
-	for i = 1, ILINES do
-		local y = -(34 + (i - 1) * IRH)
-		p.l[i] = T.Text(p, 11, T.c.dim, "LEFT")
-		p.l[i]:SetPoint("TOPLEFT", p, "TOPLEFT", 10, y)
-		p.v[i] = T.Text(p, 11, T.c.text, "RIGHT")
-		p.v[i]:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, y)
-	end
-	M.insp, M.inspFrame = p, frame
-end
-
-function M.InspectShow(sum, items, name)
-	local p = M.insp
-	local n = 0
-	local ar, ag, ab = T.Accent()
-	local function line(label, value, head)
-		if n >= ILINES then return end
-		n = n + 1
-		p.l[n]:SetText(label)
-		p.v[n]:SetText(value)
-		if head then
-			p.l[n]:SetTextColor(ar, ag, ab, 1)
-		else
-			p.l[n]:SetTextColor(T.c.dim[1], T.c.dim[2], T.c.dim[3], 1)
-		end
-		p.l[n]:Show()
-		p.v[n]:Show()
-	end
-	for s = 1, getn(M.INSP) do
-		local sec, headed = M.INSP[s], false
-		for i = 1, getn(sec[2]) do
-			local k = sec[2][i]
-			local v = sum[k]
-			if v and v > 0 then
-				if not headed then
-					headed = true
-					line(L(sec[1]), "", true)
-				end
-				line(L("msg.charstats.insp." .. k), M.INSPPCT[k] and (v .. "%") or ("+" .. v), false)
-			end
-		end
-	end
-	for i = n + 1, ILINES do
-		p.l[i]:Hide()
-		p.v[i]:Hide()
-	end
-	p.title:SetText(name or "")
-	p.sub:SetText(L("msg.charstats.insp_sub", items))
-	p:SetHeight(34 + n * IRH + 8)
-	p:ClearAllPoints()
-	if M.cfg.side == "left" then
-		p:SetPoint("TOPRIGHT", M.inspFrame, "TOPLEFT", INS_L - GAP, -INS_T)
-	else
-		p:SetPoint("TOPLEFT", M.inspFrame, "TOPRIGHT", GAP - INS_R, -INS_T)
-	end
-	p:Show()
+	local call = function(name, fn, a, b) M.WithInspect(name, fn, a, b) end
+	local lines = {}
+	local edBtn, roBtn, foot = M.BuildBody(p, lines, call)
+	M.iv = { panel = p, lines = lines, foot = foot, roBtn = roBtn, edBtn = edBtn, cf = frame, scroll = 0, ne = 0, nv = 0,
+		edit = false, ek = {}, ep = {}, ekey = {}, S = {} }
+	local btn = T.Button(par, "", 46, 16, function(b, m)
+		C.Set("charstats.inspect", not C.Get("charstats.inspect"))
+		M.Call("inspect", M.InspectTick)
+	end)
+	if type(lv) == "number" then btn:SetFrameLevel(lv + 6) end
+	btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -64, -14)
+	M.inspBtn = btn
+	T.GearButton(par, "charstats", { size = 16, point = "TOPRIGHT", x = -114, y = -15, title = L("msg.charstats.gear"),
+		onCreate = function(g)
+			g:ClearAllPoints()
+			g:SetPoint("RIGHT", btn, "LEFT", -4, 0)
+		end })
 end
 
 -- Minuterie : rien tant que la fenetre d'inspection est fermee ; relit quand le joueur ou un objet change, puis quelques fois de plus
 -- (le client recoit les infobulles avec un peu de retard).
 function M.InspectTick()
 	local frame = getglobal("InspectFrame")
-	if not M.on or not C.Get("charstats.inspect") then
-		if M.insp then M.insp:Hide() end
-		M.inspSig = nil
+	if not M.on then
+		M.InspectStop()
 		return
 	end
 	if not frame or not frame:IsVisible() then
@@ -1432,19 +1473,35 @@ function M.InspectTick()
 		return
 	end
 	M.InspectBuild()
+	if not M.iv then return end
+	local p, wish = M.iv.panel, C.Get("charstats.inspect") and true or false
+	M.inspBtn:Show()
+	T.SetButtonText(M.inspBtn, L("msg.charstats.btn"))
+	T.SetSelected(M.inspBtn, wish)
+	if not wish then
+		p:Hide()
+		M.inspSig = nil
+		return
+	end
 	local unit = frame.unit or "target"
 	local name = UnitName(unit)
-	if not M.insp or not name then return end
+	if not name then return end
+	M.inspUnit = unit
 	local sig = name
 	for slot = 1, 19 do sig = sig .. "|" .. tostring(GetInventoryItemLink(unit, slot) or "") end
 	if sig ~= M.inspSig then
 		M.inspSig = sig
 		M.inspLeft = 4
+		M.iv.scroll = 0
+		M.InspectSel()
 	end
 	if M.inspLeft <= 0 then return end
 	M.inspLeft = M.inspLeft - 1
-	local sum, items = M.InspectScan(unit)
-	M.InspectShow(sum, items, name)
+	M.inspSum, M.inspItems = M.InspectScan(unit)
+	M.iv.S = M.InspectState(M.inspSum, unit)
+	p:Show()
+	M.InspectPlace()
+	M.WithInspect("refresh", M.Refresh)
 end
 
 function M.InspectStart()
@@ -1456,7 +1513,10 @@ function M.InspectStop()
 	if M.inspTask then SUI.Cancel(M.inspTask) end
 	M.inspTask = nil
 	M.inspSig = nil
-	if M.insp then M.insp:Hide() end
+	if M.iv then
+		M.iv.panel:Hide()
+		M.inspBtn:Hide()
+	end
 end
 
 -- ---------------------------------------------------------------- declaration
