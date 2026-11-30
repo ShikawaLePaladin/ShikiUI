@@ -1169,6 +1169,7 @@ function M.Build()
 	M.BuildContent(f)
 	M.BuildFooter(f)
 	M.BuildDrop(f)
+	M.BuildWatch(f)
 	if M.BuildPreview then M.BuildPreview(f) end      -- volet d'apercu (Menu_Preview.lua)
 	tinsert(UISpecialFrames, "ShikiUI_Menu")
 	SUI.Config.Watch("", M.OnConfig)
@@ -1198,6 +1199,71 @@ function M.Restack(fr, strata, delta, seen)
 			if kids[i] ~= fr then M.Restack(kids[i], strata, delta, seen) end
 		end
 	end
+end
+
+-- Reparation de l'empilement. En 1.12 le client peut changer le niveau d'un cadre "toplevel" (ou du cadre defilant) sans recaler tous
+-- ses descendants : le fond de la fenetre passe alors DEVANT les textes (cadre visible, rien dedans). Regle retablie : un enfant est dans
+-- la meme strate que son parent et strictement au-dessus. Le volet d'apercu gere ses propres niveaux : on n'y descend pas.
+local function badStack(parent, kid)
+	return kid:GetFrameStrata() ~= parent:GetFrameStrata() or kid:GetFrameLevel() <= parent:GetFrameLevel()
+end
+
+function M.FixStack(fr, seen)
+	local n = 0
+	if not fr or not fr.GetChildren then return n end
+	seen = seen or {}
+	if seen[fr] then return n end
+	seen[fr] = true
+	local kids = { fr:GetChildren() }
+	for i = 1, getn(kids) do
+		local k = kids[i]
+		if k ~= fr then
+			if badStack(fr, k) then
+				k:SetFrameStrata(fr:GetFrameStrata())
+				if k:GetFrameLevel() <= fr:GetFrameLevel() then k:SetFrameLevel(fr:GetFrameLevel() + 1) end
+				n = n + 1
+			end
+			if not (M.Preview and k == M.Preview.pane) then n = n + M.FixStack(k, seen) end
+		end
+	end
+	return n
+end
+
+-- Controle leger (enfants directs de la fenetre et de la zone de contenu), puis reparation complete si besoin.
+function M.CheckStack()
+	local f = M.frame
+	if not f then return 0 end
+	local bad = false
+	local roots = { f, M.child }
+	for r = 1, getn(roots) do
+		local p = roots[r]
+		if p then
+			local kids = { p:GetChildren() }
+			for i = 1, getn(kids) do
+				if badStack(p, kids[i]) then bad = true end
+			end
+		end
+	end
+	if not bad then return 0 end
+	M.SyncLevel()
+	local n = M.FixStack(f)
+	if n > 0 and not M.stackLogged then
+		M.stackLogged = true
+		if SUI.LogError then SUI.LogError("menu niveaux", n .. " cadre(s) repasses au-dessus du fond, page " .. tostring(M.page)) end
+	end
+	return n
+end
+
+function M.BuildWatch(f)
+	local w = CreateFrame("Frame", nil, f)
+	w.t = 0
+	w:SetScript("OnUpdate", function()
+		this.t = this.t + (arg1 or 0)
+		if this.t < 0.3 then return end
+		this.t = 0
+		M.CheckStack()
+	end)
+	M.watch = w
 end
 
 function M.SetRaised(on)
@@ -1344,6 +1410,7 @@ function M.Render()
 	M.End()
 	M.UpdateNav()
 	if M.SyncPreview then M.SyncPreview() end
+	M.CheckStack()
 	if M.focus then
 		M.FocusKey(M.focus)
 		M.focus = nil
