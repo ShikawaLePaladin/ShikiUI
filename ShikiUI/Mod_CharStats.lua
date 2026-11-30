@@ -706,7 +706,7 @@ end
 
 -- Texte d'une ligne ("~" devant = estime).
 function M.Value(key)
-	if M.inInspect then return M.InspectValue(key) end
+	if M.inInspect and not M.inspReal then return M.InspectValue(key) end
 	local spec = ROWS[key]
 	local v = spec.v(M.S)
 	if v ~= "" and M.IsEst(spec) then return "~" .. v end
@@ -925,7 +925,9 @@ function M.Layout()
 	elseif n > maxv then
 		foot = L("msg.charstats.scroll", sc + 1, sc + nv, n)
 	end
-	if foot == "" and M.inInspect then foot = L("msg.charstats.insp_sub", M.inspItems or 0) end
+	if foot == "" and M.inInspect then
+		if M.inspReal then foot = L("msg.charstats.insp_real", M.inspName or "?") else foot = L("msg.charstats.insp_sub", M.inspItems or 0) end
+	end
 	M.foot:SetText(foot)
 	p:SetWidth(cfg.width)
 	p:SetHeight(HEAD_H + nv * ROW_H + ((foot ~= "") and FOOT_H or 0) + 8)
@@ -1005,8 +1007,10 @@ function M.RowEnter()
 	local c, d, w = T.c.text, T.c.dim, T.c.warn
 	gt:SetOwner(r, "ANCHOR_RIGHT")
 	gt:SetText(M.Label(key), c[1], c[2], c[3])
-	if M.inInspect then
-		local k = (M.InspectValue(key) == "-") and "msg.charstats.insp_na" or "msg.charstats.insp_tip"
+	if M.inInspect and not M.inspReal then
+		local v = M.InspectValue(key)
+		local k = "msg.charstats.insp_tip"
+		if v == "-" then k = "msg.charstats.insp_na" elseif strfind(v, "^~") then k = "msg.charstats.insp_est" end
 		gt:AddLine(L(k), d[1], d[2], d[3], 1)
 		gt:Show()
 		return
@@ -1310,6 +1314,8 @@ end
 function M.InspectScan(unit)
 	M.BuildTip()
 	local sum, seen, items = {}, {}, 0
+	local weap = {}
+	sum.wsk = {}
 	for slot = 1, 19 do
 		M.tip:SetOwner(UIParent, "ANCHOR_NONE")
 		if M.tip:SetInventoryItem(unit, slot) then
@@ -1331,8 +1337,11 @@ function M.InspectScan(unit)
 				if text then
 					matchLine(sum, M.PATS, text)
 					matchLine(sum, M.INSPPATS, text)
+					local _, _, wname, wv = strfind(text, "^Equip: Increased (.-) %+(%d+)%.?$")
+					if wname then sum.wsk[wname] = (sum.wsk[wname] or 0) + tonumber(wv) end
 				end
 			end
+			if slot >= 16 and slot <= 18 then weap[slot] = M.ReadWeapon(n) end
 		end
 	end
 	local all = sum.allstats
@@ -1347,7 +1356,183 @@ function M.InspectScan(unit)
 			sum[k] = (sum[k] or 0) + all
 		end
 	end
-	return sum, items
+	return sum, items, weap
+end
+
+-- ---------------------------------------------------------------- estimation : arme, race et niveau du joueur inspecte
+-- type d'arme (infobulle, client anglais) -> nom de la competence (aussi celui des bonus "Increased Axes +7")
+local WSKILL = { Axe = "Axes", Sword = "Swords", Mace = "Maces", Dagger = "Daggers", Staff = "Staves", Polearm = "Polearms",
+	["Fist Weapon"] = "Fist Weapons", Bow = "Bows", Gun = "Guns", Crossbow = "Crossbows", Thrown = "Thrown", Wand = "Wands" }
+local RACIAL = { Human = { Sword = true, Mace = true }, Orc = { Axe = true }, Dwarf = { Gun = true }, Troll = { Bow = true, Thrown = true } }
+
+-- Degats, vitesse et type de l'arme dont l'infobulle est chargee (nil si l'objet ne fait pas de degats).
+function M.ReadWeapon(n)
+	local w
+	local kind, two
+	for i = 1, n do
+		local l, r = getglobal(M.lineNames[i]), getglobal(M.rightNames[i])
+		local lt, rt = l and l:GetText(), r and r:GetText()
+		if lt then
+			local _, _, a, b = strfind(lt, "^(%d+) %- (%d+) Damage")
+			if a and not w then
+				w = { dmin = tonumber(a), dmax = tonumber(b) }
+				local _, _, sp = strfind(rt or "", "^Speed ([%d%.]+)")
+				w.speed = tonumber(sp)
+			elseif lt == "Main Hand" or lt == "Off Hand" or lt == "One-Hand" or lt == "Two-Hand" or lt == "Ranged" or lt == "Thrown" then
+				if lt == "Two-Hand" then two = true end
+				if lt == "Thrown" then kind = "Thrown" end
+				if rt and WSKILL[rt] then kind = rt end
+			elseif WSKILL[lt] then
+				kind = lt
+			end
+		end
+	end
+	if not w or not w.speed or w.speed <= 0 then return nil end
+	w.kind, w.two = kind, two
+	return w
+end
+
+-- Competence estimee : maximum du niveau + bonus racial + bonus d'objets.
+function M.EstSkill(w, level, race, sum)
+	local v = level * 5
+	if not w or not w.kind then return v end
+	if RACIAL[race] and RACIAL[race][w.kind] then v = v + 5 end
+	local name = WSKILL[w.kind]
+	if w.two then name = "Two-handed " .. name end
+	return v + ((sum.wsk and sum.wsk[name]) or 0)
+end
+
+-- lignes estimables ; la valeur n'est donnee que si le drapeau de M.S nomme ici est vrai
+local IEST = { skill = "hasDmg", skillb = "hasDmg", dmg = "hasDmg", dmg2 = "hasDmg", spd = "hasDmg", spd2 = "hasDmg", dps = "hasDmg",
+	miss = "hasDmg", missS = "hasDmg", needS = "hasDmg", needW = "hasDmg", bdodge = "hasDmg", glance = "hasDmg", critcap = "hasDmg",
+	rskill = "hasRanged", rdmg = "hasRanged", rspd = "hasRanged", defense = "level" }
+
+function M.InspectEstimate(key)
+	local flag = IEST[key]
+	if not flag or not M.S[flag] then return nil end
+	return "~" .. ROWS[key].v(M.S)
+end
+
+-- ---------------------------------------------------------------- vraies stats : echangees entre ShikiUI du meme groupe
+-- "Q <cible>" demande ; "A <demandeur> <i> <n> <morceau>" repond. Le jeu 1.12 n'a pas de message d'addon prive : tout passe par le
+-- groupe ou le raid, chacun ignore ce qui ne le concerne pas.
+M.SHARE_PREFIX = "SHKST"
+local SNUM = { "level", "armor", "ap", "crit", "hit", "skill", "oskill", "speed", "offSpeed", "dmin", "dmax", "omin", "omax", "dps",
+	"rap", "rcrit", "rskill", "rspeed", "rmin", "rmax", "sp", "heal", "scrit", "shit", "mp5", "haste", "spen", "apen", "defense",
+	"defBonus", "dodge", "parry", "block", "bv", "hp", "mana", "regOut", "regIn" }
+local SBOOL = { "hasDmg", "dual", "hasRanged", "canParry", "canBlock", "shield", "critRead", "rcritRead", "spRead", "healRead",
+	"scritRead", "dodgeRead", "parryRead", "blockRead", "regRead" }
+local CHUNK = 190
+
+local function num(v)
+	if type(v) ~= "number" then return "x" end
+	return trimz(strformat("%.2f", v))
+end
+
+function M.Pack(S)
+	local t = { "1" }
+	for i = 1, getn(SNUM) do table.insert(t, num(S[SNUM[i]])) end
+	for i = 1, 5 do table.insert(t, num(S.stat[i])) end
+	for i = 1, 6 do table.insert(t, num(S.res[i])) end
+	local bits = ""
+	for i = 1, getn(SBOOL) do bits = bits .. (S[SBOOL[i]] and "1" or "0") end
+	table.insert(t, bits)
+	return table.concat(t, ",")
+end
+
+-- Rend l'etat decode, ou nil si le texte n'a pas exactement la forme attendue (autre version, message tronque).
+function M.Unpack(text)
+	local t, from = {}, 1
+	while true do
+		local a = strfind(text, ",", from, true)
+		if not a then table.insert(t, string.sub(text, from)) break end
+		table.insert(t, string.sub(text, from, a - 1))
+		from = a + 1
+	end
+	if getn(t) ~= 1 + getn(SNUM) + 11 + 1 or t[1] ~= "1" then return nil end
+	local S = { stat = {}, res = {} }
+	local p = 1
+	for i = 1, getn(SNUM) do
+		p = p + 1
+		local k, v = SNUM[i], tonumber(t[p])
+		if not v and k ~= "mana" then v = 0 end
+		S[k] = v
+	end
+	for i = 1, 5 do p = p + 1 S.stat[i] = tonumber(t[p]) or 0 end
+	for i = 1, 6 do p = p + 1 S.res[i] = tonumber(t[p]) or 0 end
+	local bits = t[p + 1]
+	for i = 1, getn(SBOOL) do S[SBOOL[i]] = string.sub(bits, i, i) == "1" end
+	return S
+end
+
+local function groupChan()
+	if GetNumRaidMembers and GetNumRaidMembers() > 0 then return "RAID" end
+	if GetNumPartyMembers and GetNumPartyMembers() > 0 then return "PARTY" end
+	return nil
+end
+
+function M.InMyGroup(name)
+	local ch = groupChan()
+	if not ch then return false end
+	local unit, n = "party", 4
+	if ch == "RAID" then unit, n = "raid", 40 end
+	for i = 1, n do
+		if UnitName(unit .. i) == name then return true end
+	end
+	return false
+end
+
+function M.ShareSend(msg)
+	local ch = groupChan()
+	local sam = getglobal("SendAddonMessage")
+	if not ch or type(sam) ~= "function" then return false end
+	sam(M.SHARE_PREFIX, msg, ch)
+	return true
+end
+
+-- Repond a 'requester' avec mes valeurs (celles de mon volet), au plus une fois toutes les 3 secondes par demandeur.
+function M.ShareAnswer(requester)
+	if not C.Get("charstats.share") then return end
+	M.answered = M.answered or {}
+	local now = GetTime()
+	if M.answered[requester] and now - M.answered[requester] < 3 then return end
+	M.answered[requester] = now
+	M.ReadConfig()
+	M.gearDirty, M.talentDirty = true, true
+	M.Compute()
+	M.dirty = true
+	local data = M.Pack(M.S)
+	local len = string.len(data)
+	local n = floor((len + CHUNK - 1) / CHUNK)
+	for i = 1, n do
+		M.ShareSend("A " .. requester .. " " .. i .. " " .. n .. " " .. string.sub(data, (i - 1) * CHUNK + 1, i * CHUNK))
+	end
+end
+
+function M.OnShare(ev, prefix, msg, chan, sender)
+	if prefix ~= M.SHARE_PREFIX or type(msg) ~= "string" or not sender then return end
+	local me = UnitName("player")
+	if sender == me then return end
+	local _, _, target = strfind(msg, "^Q (%S+)$")
+	if target then
+		if target == me then M.ShareAnswer(sender) end
+		return
+	end
+	local _, _, to, i, n, piece = strfind(msg, "^A (%S+) (%d+) (%d+) (.*)$")
+	i, n = tonumber(i), tonumber(n)
+	if to ~= me or not i or n < 1 or n > 5 or i < 1 or i > n then return end
+	M.parts = M.parts or {}
+	if i == 1 then M.parts[sender] = {} end
+	local got = M.parts[sender]
+	if not got or getn(got) ~= i - 1 then M.parts[sender] = nil return end
+	table.insert(got, piece)
+	if i < n then return end
+	M.parts[sender] = nil
+	local S = M.Unpack(table.concat(got))
+	if not S then return end
+	M.peerS = M.peerS or {}
+	M.peerS[sender] = S
+	if M.inspName == sender then M.inspLeft = 1 end      -- reaffiche au prochain passage
 end
 
 -- Le volet d'inspection est le MEME que celui du personnage (sections, lignes, role, "Choisir", defilement) : on echange le temps d'un
@@ -1381,6 +1566,8 @@ local IPCT = { hit = "hit", rhit = "hit", crit = "crit", rcrit = "crit", shit = 
 
 function M.InspectValue(key)
 	local sum = M.inspSum or {}
+	local est = M.InspectEstimate(key)
+	if est then return est end
 	if IPLUS[key] then return "+" .. (sum[IPLUS[key]] or 0) end
 	if IPCT[key] then return pct(sum[IPCT[key]] or 0) end
 	if key == "rap" then return "+" .. ((sum.ap or 0) + (sum.rap or 0)) end
@@ -1399,11 +1586,36 @@ function M.InspectValue(key)
 end
 
 -- Etat minimal lu par la composition des sections (M.PANEL_ROWS).
-function M.InspectState(sum, unit)
+function M.InspectState(sum, unit, weap)
 	local _, class = UnitClass(unit)
-	return { class = class, dual = false, hasDmg = false, hasRanged = class == "HUNTER" or class == "ROGUE" or class == "WARRIOR",
+	local race
+	if UnitRace then
+		local _, r = UnitRace(unit)
+		race = r
+	end
+	local level = UnitLevel(unit)
+	if not level or level < 1 then level = 60 end
+	local main, off, rw = weap and weap[16], weap and weap[17], weap and weap[18]
+	local S = { class = class, level = level, hit = sum.hit or 0, dual = (main and off) and true or false,
+		hasDmg = main and true or false, hasRanged = rw and true or false,
 		canParry = M.CANPARRY[class] and true or false, canBlock = (M.CANBLOCK[class] and (sum.bv or 0) > 0) and true or false,
-		mana = M.MANAREG[class] and true or nil, spen = sum.spen or 0, apen = sum.apen or 0 }
+		mana = M.MANAREG[class] and true or nil, spen = sum.spen or 0, apen = sum.apen or 0,
+		defense = level * 5 + (sum.defense or 0) }
+	S.skill = M.EstSkill(main, level, race, sum)
+	S.oskill = M.EstSkill(off, level, race, sum)
+	if main then
+		S.speed, S.dmin, S.dmax = main.speed, main.dmin, main.dmax
+		S.dps = (main.dmin + main.dmax) / 2 / main.speed
+		if S.dual then
+			S.offSpeed, S.omin, S.omax = off.speed, off.dmin, off.dmax
+			S.dps = S.dps + (off.dmin + off.dmax) / 2 / off.speed
+		end
+	end
+	if rw then
+		S.rskill = M.EstSkill(rw, level, race, sum)
+		S.rspeed, S.rmin, S.rmax = rw.speed, rw.dmin, rw.dmax
+	end
+	return S
 end
 
 -- Selection propre a l'inspection (memorisee) ; en role "auto" jamais modifie, les sections suivent la classe du joueur inspecte.
@@ -1487,6 +1699,17 @@ function M.InspectTick()
 	local name = UnitName(unit)
 	if not name then return end
 	M.inspUnit = unit
+	M.inspName = name
+	local peer = M.peerS and M.peerS[name]
+	if M.InMyGroup(name) then
+		local now = GetTime()
+		if M.askName ~= name or now - (M.askAt or 0) >= 10 then
+			M.askName, M.askAt = name, now
+			M.ShareSend("Q " .. name)
+		end
+	else
+		peer = nil
+	end
 	local sig = name
 	for slot = 1, 19 do sig = sig .. "|" .. tostring(GetInventoryItemLink(unit, slot) or "") end
 	if sig ~= M.inspSig then
@@ -1497,19 +1720,24 @@ function M.InspectTick()
 	end
 	if M.inspLeft <= 0 then return end
 	M.inspLeft = M.inspLeft - 1
-	M.inspSum, M.inspItems = M.InspectScan(unit)
-	M.iv.S = M.InspectState(M.inspSum, unit)
+	local weap
+	M.inspSum, M.inspItems, weap = M.InspectScan(unit)
+	M.inspReal = peer and true or false
+	M.iv.S = peer or M.InspectState(M.inspSum, unit, weap)
 	p:Show()
 	M.InspectPlace()
 	M.WithInspect("refresh", M.Refresh)
 end
 
 function M.InspectStart()
+	SUI.On("CHAT_MSG_ADDON", M.OnShare)
 	if M.inspTask then return end
 	M.inspTask = SUI.Every(0.5, function() M.Call("inspect", M.InspectTick) end, "charstats.inspect", true)
 end
 
 function M.InspectStop()
+	SUI.Off("CHAT_MSG_ADDON", M.OnShare)
+	M.askName = nil
 	if M.inspTask then SUI.Cancel(M.inspTask) end
 	M.inspTask = nil
 	M.inspSig = nil
@@ -1536,6 +1764,7 @@ local CS_OPTIONS = {
 		opt("dec", "number", 35, 2, { min = 0, max = 2, step = 1 }),
 		opt("combat", "bool", 40, true),
 		opt("inspect", "bool", 15, true, { simple = true }),
+		opt("share", "bool", 16, true, { simple = true }),
 }
 -- Option commune du socle : visibilite conditionnelle (charstats.vis / .fade).
 if SUI.Visibility then
