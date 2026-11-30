@@ -6,7 +6,7 @@ local SUI = ShikiUI
 SUI.AddStrings("fr", {
 	["cat.pallypower"] = "Benedictions",
 	["opt.modules.pallypower"] = "Benedictions de raid (paladin)",
-	["tip.modules.pallypower"] = "Grille d'attributions des benedictions du raid (Kings, Sagesse, Puissance, Salut, Lumiere), par joueur ou par classe, et un bouton Benir qui pose a chacun la sienne en sautant ceux qui l'ont deja. Touches et options : /sui pp.",
+	["tip.modules.pallypower"] = "Grille d'attributions des benedictions du raid (Kings, Sagesse, Puissance, Salut, Lumiere), par joueur, une vue Paladins par classe, et un bouton Benir qui pose a chacun la sienne en sautant ceux qui l'ont deja. Touches et options : /sui pp.",
 	["mod.pallypower.title"] = "Benedictions de raid",
 	["msg.pallypower.gear"] = "Reglages des benedictions",
 	["mod.pallypower.bless.kings"] = "Kings",
@@ -159,7 +159,7 @@ SUI.AddStrings("fr", {
 SUI.AddStrings("en", {
 	["cat.pallypower"] = "Blessings",
 	["opt.modules.pallypower"] = "Raid blessings (paladin)",
-	["tip.modules.pallypower"] = "Grid of raid blessing assignments (Kings, Wisdom, Might, Salvation, Light), per player or per class, and a Bless button that casts each player's blessings, skipping anyone who already has them. Keys and options: /sui pp.",
+	["tip.modules.pallypower"] = "Grid of raid blessing assignments (Kings, Wisdom, Might, Salvation, Light), per player, a Paladins view per class, and a Bless button that casts each player's blessings, skipping anyone who already has them. Keys and options: /sui pp.",
 	["mod.pallypower.title"] = "Raid blessings",
 	["msg.pallypower.gear"] = "Blessing settings",
 	["mod.pallypower.bless.kings"] = "Kings",
