@@ -71,11 +71,11 @@ M.tip = nil              -- infobulle cachee pour lire les noms de buffs (creee 
 M.BLESS = { "kings", "wisdom", "might", "salvation", "light", "sanctuary" }
 M.SPELLS = { kings = "Blessing of Kings", wisdom = "Blessing of Wisdom", might = "Blessing of Might",
 	salvation = "Blessing of Salvation", light = "Blessing of Light", sanctuary = "Blessing of Sanctuary" }
--- Jeux par defaut d'une classe (bouton de classe). [donnees du jeu]
+-- Benediction par defaut d'une classe (bouton Defauts). [donnees du jeu]
 M.CLASSDEF = {
-	WARRIOR = { kings = true, might = true }, ROGUE = { kings = true, might = true }, HUNTER = { kings = true, might = true },
-	MAGE = { kings = true, wisdom = true }, WARLOCK = { kings = true, wisdom = true }, PRIEST = { kings = true, wisdom = true },
-	DRUID = { kings = true, wisdom = true }, SHAMAN = { kings = true, wisdom = true }, PALADIN = { kings = true, wisdom = true },
+	WARRIOR = { might = true }, ROGUE = { might = true }, HUNTER = { might = true },
+	MAGE = { wisdom = true }, WARLOCK = { wisdom = true }, PRIEST = { wisdom = true },
+	DRUID = { wisdom = true }, SHAMAN = { wisdom = true }, PALADIN = { wisdom = true },
 }
 M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of Crusader" }
 M.GREATERPFX = "Greater "
@@ -99,6 +99,32 @@ local function deepCopy(t)
 end
 
 -- Une grille PAR PERSONNAGE (ShikiUIDB.global.pallypower.assignc[Nom-Royaume]) ; la 1re fois, l'ancienne grille commune est copiee.
+-- Un paladin ne maintient qu'UNE benediction par cible : on garde `keep`, les autres sont retirees.
+function M.OnlyBless(a, keep)
+	for j = 1, getn(M.BLESS) do
+		local k = M.BLESS[j]
+		if k ~= keep then
+			a[k] = nil
+			if a.sg then a.sg[k] = nil end
+		end
+	end
+end
+
+-- Anciennes sauvegardes avec plusieurs benedictions : on garde celle de 10 min (reglage voulu pour ce joueur), sinon la premiere.
+function M.Normalize(db)
+	for _, a in pairs(db) do
+		local keep
+		for j = 1, getn(M.BLESS) do
+			local k = M.BLESS[j]
+			if a[k] and a.sg and a.sg[k] then keep = keep or k end
+		end
+		for j = 1, getn(M.BLESS) do
+			if a[M.BLESS[j]] then keep = keep or M.BLESS[j] end
+		end
+		if keep then M.OnlyBless(a, keep) end
+	end
+end
+
 function M.LoadAssign()
 	local all = C.GetGlobal("pallypower.assignc")
 	if type(all) ~= "table" then
@@ -115,6 +141,7 @@ function M.LoadAssign()
 	end
 	M.assignKey = key
 	M.assign = db
+	M.Normalize(db)
 end
 
 local function asg(name)
@@ -171,7 +198,7 @@ function M.Toggle(name, b, want)
 	local a = asg(name)
 	unsingle(a)
 	if want == nil then want = not a[b] end
-	if want then a[b] = true else a[b] = nil end
+	if want then a[b] = true M.OnlyBless(a, b) else a[b] = nil end
 	if a.sg then a.sg[b] = nil end
 	saveAssign()
 	M.PaintCells()
@@ -182,6 +209,7 @@ function M.Put10(name, b, ten)
 	local a = asg(name)
 	unsingle(a)
 	a[b] = true
+	M.OnlyBless(a, b)
 	if ten then
 		if not a.sg then a.sg = {} end
 		a.sg[b] = true
@@ -216,7 +244,13 @@ end
 function M.SetAll(b, want)
 	for i = 1, M.nrost do
 		local a = asg(M.roster[i].name)
-		if want then a[b] = true else a[b] = nil end
+		if want then
+			unsingle(a)
+			a[b] = true
+			M.OnlyBless(a, b)
+		else
+			a[b] = nil
+		end
 	end
 	saveAssign()
 	M.PaintCells()
@@ -767,12 +801,10 @@ local function cellClick()
 	if not (b.who and b.bless) then return end
 	local a = M.assign[b.who]
 	if a then unsingle(a) end
-	if not (a and a[b.bless]) then
-		M.Put10(b.who, b.bless, false)      -- vide -> benediction superieure (30 min)
-	elseif (a.sg and a.sg[b.bless]) or a.single then
-		M.Toggle(b.who, b.bless, false)     -- 10 min -> vide
+	if a and a[b.bless] and not M.IsSingle(a, b.bless) then
+		M.Toggle(b.who, b.bless, false)
 	else
-		M.Put10(b.who, b.bless, true)       -- 30 min -> 10 min : le clic gauche fait defiler vide / 30 min / 10 min
+		M.Put10(b.who, b.bless, false)      -- superieure (30 min), a la place de l'ancienne
 	end
 end
 
@@ -781,10 +813,10 @@ local function cellRClick()
 	if not (b.who and b.bless) then return end
 	local a = M.assign[b.who]
 	if a then unsingle(a) end
-	if a and a[b.bless] and ((a.sg and a.sg[b.bless]) or a.single) then
+	if a and a[b.bless] and M.IsSingle(a, b.bless) then
 		M.Toggle(b.who, b.bless, false)
 	else
-		M.Put10(b.who, b.bless, true)
+		M.Put10(b.who, b.bless, true)       -- 10 min, a la place de l'ancienne
 	end
 end
 
@@ -864,7 +896,9 @@ function M.Build()
 	f.classB = {}
 	for i = 1, M.MAXCLASS do
 		local b = mkBtn(f, EMPTY, 46, 18, function()
-			if this.file then M.SetClass(this.file, true) end
+			local file = this.file
+			if not file then return end
+			M.PickerOpen(this, M.Knows, M.MyClassBless(file), function(bless, ten) M.ApplyClassAssign(file, bless, ten) end)
 		end, function()
 			if this.file then M.SetClass(this.file, false) end
 		end)
@@ -951,9 +985,6 @@ function M.Build()
 	tip(f.bRep, "msg.pallypower.tip.report")
 	f.bWis = mkBtn(f, L("msg.pallypower.b.whisper"), 80, 20, function() M.WhisperAll() end)
 	tip(f.bWis, "msg.pallypower.tip.whisper")
-	M.BuildMatrix(f)
-	f.bView = mkBtn(f, EMPTY, 96, 20, function() C.Set("pallypower.compact", not M.Compact()) end)
-	f.bView:SetPoint("BOTTOM", f, "BOTTOM", 0, 8)
 	f.bTeam = mkBtn(f, L("msg.pallypower.b.team"), 62, 18, function() M.TeamToggle() end)
 	f.bTeam:SetPoint("TOPRIGHT", f, "TOPRIGHT", -46, -4)
 	T.GearButton(f, "pallypower", { size = 14, point = "TOPRIGHT", x = -26, y = -4, title = L("msg.pallypower.gear") })
@@ -970,20 +1001,13 @@ function M.Build()
 	end)
 end
 
--- ---------------------------------------------------------------- vue compacte : une icone par benediction et par classe
--- (dans l'esprit de la grille d'icones de l'addon PallyPower : colonnes = classes presentes, lignes = benedictions)
+-- ---------------------------------------------------------------- icones et classes
 M.BICON = { kings = "Spell_Magic_MageArmor", wisdom = "Spell_Holy_SealOfWisdom", might = "Spell_Holy_FistOfJustice",
 	salvation = "Spell_Holy_SealOfSalvation", light = "Spell_Holy_PrayerOfHealing02", sanctuary = "Spell_Holy_GreaterBlessingofSanctuary" }
 M.CORDER = { "WARRIOR", "ROGUE", "HUNTER", "MAGE", "WARLOCK", "PRIEST", "DRUID", "SHAMAN", "PALADIN" }
 M.CCOORD = { WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, ROGUE = { 0.5, 0.75, 0, 0.25 }, DRUID = { 0.75, 1, 0, 0.25 },
 	HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 }, PRIEST = { 0.5, 0.75, 0.25, 0.5 }, WARLOCK = { 0.75, 1, 0.25, 0.5 },
 	PALADIN = { 0, 0.25, 0.5, 0.75 } }
-local CELL, GAP = 34, 4
-
-function M.Compact()
-	return C.Get("pallypower.compact") ~= false
-end
-
 -- (nombre de joueurs de la classe, nombre qui portent cette attribution)
 function M.ClassState(file, b)
 	local n, have = 0, 0
@@ -997,17 +1021,7 @@ function M.ClassState(file, b)
 	return n, have
 end
 
-function M.SetClassBless(file, b, want)
-	for i = 1, M.nrost do
-		local r = M.roster[i]
-		if r.file == file then
-			local a = asg(r.name)
-			if want then a[b] = true else a[b] = nil end
-		end
-	end
-	saveAssign()
-	M.PaintCells()
-end
+local CELL = 34
 
 local function iconBtn(parent, tex)
 	local b = CreateFrame("Button", nil, parent)
@@ -1023,176 +1037,118 @@ local function iconBtn(parent, tex)
 	return b
 end
 
-function M.BuildMatrix(f)
-	local mx = CreateFrame("Frame", nil, f)
-	mx:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-	mx:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-	f.mx = mx
-	mx.cols = {}
-	for i = 1, M.MAXCLASS do
-		local c = iconBtn(mx, "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
-		c.icon:SetTexCoord(0, 0.25, 0, 0.25)
-		c.count = T.Text(c, 10, T.c.text, "CENTER", true)
-		c.count:SetPoint("BOTTOM", c, "BOTTOM", 0, 2)
-		c:SetScript("OnClick", function()
-			if this.file then M.SetClass(this.file, arg1 ~= "RightButton") end
-		end)
-		c:Hide()
-		mx.cols[i] = c
-	end
-	mx.rows = {}
-	for j = 1, getn(M.BLESS) do
-		local b = M.BLESS[j]
-		local row = { cells = {} }
-		row.head = iconBtn(mx, "Interface\\Icons\\" .. M.BICON[b])
-		row.head.bless = b
-		row.head:SetScript("OnClick", function()
-			if arg1 == "RightButton" then M.SetAll(this.bless, false) else M.SetAll(this.bless, not M.AllHave(this.bless)) end
-		end)
-		row.label = T.Text(mx, 11, T.c.text, "LEFT")
-		row.label:SetText(L("mod.pallypower.bless." .. b))
-		for i = 1, M.MAXCLASS do
-			local cell = iconBtn(mx, "Interface\\Icons\\" .. M.BICON[b])
-			cell.bless = b
-			cell:SetScript("OnClick", function()
-				local c = this
-				if not c.file then return end
-				local n, have = M.ClassState(c.file, c.bless)
-				if arg1 == "RightButton" then M.SetClassBless(c.file, c.bless, false) else M.SetClassBless(c.file, c.bless, have < n) end
-			end)
-			cell:Hide()
-			row.cells[i] = cell
-		end
-		mx.rows[j] = row
-	end
-	mx:Hide()
+-- ---------------------------------------------------------------- petit menu de choix (une icone par benediction)
+local PSIZE, PGAP = 26, 3
+
+function M.PickerClose()
+	if M.picker then M.picker:Hide() end
 end
 
--- Place et peint la grille compacte : classes presentes en colonnes, une icone par benediction.
-function M.PaintMatrix()
-	local f = M.win
-	if not f or not f.mx then return end
-	local mx = f.mx
+function M.PickerBuild()
+	if M.picker then return end
+	local p = CreateFrame("Frame", "ShikiUI_PPPicker", M.win)
+	p:SetWidth(8 + (getn(M.BLESS) + 1) * (PSIZE + PGAP))
+	p:SetHeight(PSIZE + 22)
+	T.Backdrop(p, T.c.panel, T.c.border)
+	p:SetFrameStrata("FULLSCREEN_DIALOG")
+	p:SetClampedToScreen(true)
+	p:EnableMouse(true)
+	p:Hide()
+	p.b = {}
+	for i = 1, getn(M.BLESS) + 1 do
+		local bless = M.BLESS[i]                  -- la derniere case (nil) : aucune
+		local c = CreateFrame("Button", nil, p)
+		c:SetWidth(PSIZE)
+		c:SetHeight(PSIZE)
+		T.Backdrop(c, T.c.bg, T.c.border)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 4 + (i - 1) * (PSIZE + PGAP), -4)
+		c.bless = bless
+		if bless then
+			c.icon = c:CreateTexture(nil, "ARTWORK")
+			c.icon:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -2)
+			c.icon:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -2, 2)
+			c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		else
+			c.txt = T.Text(c, 13, T.c.text, "CENTER", true)
+			c.txt:SetPoint("CENTER", c, "CENTER", 0, 0)
+			c.txt:SetText("x")
+		end
+		c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		c:SetScript("OnClick", function()
+			if this.off then return end
+			local pick, b, ten = p.onPick, this.bless, arg1 == "RightButton"
+			p:Hide()
+			if pick then pick(b, (b and ten) and true or false) end
+		end)
+		c:SetScript("OnEnter", function()
+			GameTooltip:SetOwner(this, "ANCHOR_TOP")
+			GameTooltip:AddLine(this.bless and L("msg.pallypower.bless." .. this.bless) or L("msg.pallypower.pick.none"), 1, 1, 1, 1)
+			if this.off then GameTooltip:AddLine(L("msg.pallypower.pick.unknown"), 0.7, 0.7, 0.7, 1) end
+			GameTooltip:Show()
+		end)
+		c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		p.b[i] = c
+	end
+	p.hint = T.Text(p, 9, T.c.dim, "CENTER")
+	p.hint:SetPoint("BOTTOM", p, "BOTTOM", 0, 5)
+	p.hint:SetText(L("msg.pallypower.pick.hint"))
+	M.picker = p
+end
+
+-- anchor = bouton clique (un second clic dessus referme), knows(b) = ce paladin la connait, current = choix actuel,
+-- onPick(benediction ou nil, dix minutes)
+function M.PickerOpen(anchor, knows, current, onPick)
+	M.PickerBuild()
+	local p = M.picker
+	if p:IsShown() and p.anchor == anchor and p.cur == current then
+		p:Hide()
+		return
+	end
+	p.anchor, p.cur, p.onPick = anchor, current, onPick
 	local ar, ag, ab = T.Accent()
 	local bc = T.c.border
-	local x0 = 10 + 96
-	local n = 0
-	local idx
-	for idx = 1, getn(M.CORDER) do
-		local file = M.CORDER[idx]
-		if M.classes[file] then
-			n = n + 1
-			local x = x0 + (n - 1) * (CELL + GAP)
-			local c = mx.cols[n]
-			c.file = file
-			local tc = M.CCOORD[file]
-			if tc then c.icon:SetTexCoord(tc[1], tc[2], tc[3], tc[4]) end
-			c:ClearAllPoints()
-			c:SetPoint("TOPLEFT", f, "TOPLEFT", x, -34)
-			local cnt = 0
-			for i = 1, M.nrost do if M.roster[i].file == file then cnt = cnt + 1 end end
-			c.count:SetText(cnt)
-			c:Show()
-			local j
-			for j = 1, getn(M.BLESS) do
-				local cell = mx.rows[j].cells[n]
-				cell.file = file
-				cell:ClearAllPoints()
-				cell:SetPoint("TOPLEFT", f, "TOPLEFT", x, -(34 + CELL + 10 + (j - 1) * (CELL + GAP)))
-				local nm, have = M.ClassState(file, M.BLESS[j])
-				if nm > 0 and have == nm then
-					cell.icon:SetVertexColor(1, 1, 1, 1)  -- style:ok
-					cell:SetBackdropBorderColor(ar, ag, ab, 1)
-				elseif have > 0 then
-					cell.icon:SetVertexColor(0.8, 0.8, 0.8, 0.7)  -- style:ok
-					cell:SetBackdropBorderColor(ar, ag, ab, 0.5)
-				else
-					cell.icon:SetVertexColor(0.35, 0.35, 0.35, 0.45)  -- style:ok
-					cell:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4] or 1)
-				end
-				cell:Show()
-			end
+	for i = 1, getn(M.BLESS) + 1 do
+		local c = p.b[i]
+		if c.bless then
+			c.off = not knows(c.bless)
+			c.icon:SetTexture("Interface\\Icons\\" .. M.BICON[c.bless])
+			local v = c.off and 0.3 or 1
+			c.icon:SetVertexColor(v, v, v, 1)  -- style:ok
 		end
-	end
-	local i2
-	for i2 = n + 1, M.MAXCLASS do
-		mx.cols[i2].file = nil
-		mx.cols[i2]:Hide()
-		local j2
-		for j2 = 1, getn(M.BLESS) do
-			mx.rows[j2].cells[i2].file = nil
-			mx.rows[j2].cells[i2]:Hide()
-		end
-	end
-	local j3
-	for j3 = 1, getn(M.BLESS) do
-		local row = mx.rows[j3]
-		local y = -(34 + CELL + 10 + (j3 - 1) * (CELL + GAP))
-		row.head:ClearAllPoints()
-		row.head:SetPoint("TOPLEFT", f, "TOPLEFT", 10, y)
-		row.label:ClearAllPoints()
-		row.label:SetPoint("LEFT", row.head, "RIGHT", 6, 0)
-		if M.AllHave(M.BLESS[j3]) then
-			row.head.icon:SetVertexColor(1, 1, 1, 1)  -- style:ok
-			row.head:SetBackdropBorderColor(ar, ag, ab, 1)
+		if c.bless and c.bless == current then
+			c:SetBackdropBorderColor(ar, ag, ab, 1)
 		else
-			row.head.icon:SetVertexColor(0.8, 0.8, 0.8, 0.8)  -- style:ok
-			row.head:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4] or 1)
+			c:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4] or 1)
 		end
 	end
+	p:ClearAllPoints()
+	p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+	p:Show()
 end
 
--- Bascule entre la vue compacte (par classe) et la vue detaillee (par joueur).
+-- Bascule entre la vue Paladins et la vue par joueur.
 function M.ApplyView()
 	local f = M.win
 	if not f then return end
+	M.PickerClose()
 	if C.Get("pallypower.team") then
 		M.TeamApply()
 		return
 	end
 	if M.twin then M.twin:Hide() end
 	f.bTeam.txt:SetText(L("msg.pallypower.b.team"))
-	local compact = M.Compact()
-	if compact then
-		local n = 0
-		for _ in pairs(M.classes) do n = n + 1 end
-		if n < 4 then n = 4 end
-		local W = 10 + 96 + n * (CELL + GAP) + 10
-		f:SetWidth(W)
-		f:SetHeight(34 + CELL + 10 + getn(M.BLESS) * (CELL + GAP) + 4 + 4 * 24 + 6)
-		local w3 = floor((W - 28) / 3)
-		local w2 = floor((W - 24) / 2)
-		M.Put(f.bRep, 10, 80, w2)
-		M.Put(f.bWis, 14 + w2, 80, w2)
-		M.Put(f.bTank, 10, 56, w2)
-		M.Put(f.bOne, 14 + w2, 56, w2)
-		M.Put(f.bAuto, 10, 32, w3)
-		M.Put(f.bDef, 14 + w3, 32, w3)
-		M.Put(f.bClear, 18 + 2 * w3, 32, w3)
-		M.Put(f.bView, 10, 8, w2)
-		M.Put(f.bCast, 14 + w2, 8, w2)
-		f.mx:Show()
-		for _, b in pairs(f.allB) do b:Hide() end
-		for i = 1, M.MAXCLASS do f.classB[i]:Hide() end
-		for i = 1, M.ROWS do f.rows[i]:Hide() end
-		f.bView.txt:SetText(L("msg.pallypower.viewdetail"))
-	else
-		f:SetWidth(M.WinW())
-		f:SetHeight(520)
-		M.Put(f.bDef, 10, 8, 80)
-		M.Put(f.bClear, 94, 8, 80)
-		M.Put(f.bAuto, 178, 8, 80)
-		M.Put(f.bView, M.WinW() - 10 - 110 - 6 - 96, 8, 96)
-		M.Put(f.bCast, M.WinW() - 10 - 110, 8, 110)
-		f.bTank:Hide()
-		f.bOne:Hide()
-		M.Put(f.bRep, 10, 36, 100)
-		M.Put(f.bWis, 114, 36, 100)
-		f.mx:Hide()
-		for _, b in pairs(f.allB) do b:Show() end
-		f.bView.txt:SetText(L("msg.pallypower.viewclass"))
-		M.PaintRows()
-	end
+	f:SetWidth(M.WinW())
+	f:SetHeight(520)
+	M.Put(f.bDef, 10, 8, 80)
+	M.Put(f.bClear, 94, 8, 80)
+	M.Put(f.bAuto, 178, 8, 80)
+	M.Put(f.bCast, M.WinW() - 10 - 110, 8, 110)
+	f.bTank:Hide()
+	f.bOne:Hide()
+	M.Put(f.bRep, 10, 36, 100)
+	M.Put(f.bWis, 114, 36, 100)
+	for _, b in pairs(f.allB) do b:Show() end
+	M.PaintRows()
 end
 
 -- Tout le monde dans la liste porte-t-il cette attribution ? (bouton d'en-tete : tout / personne)
@@ -1215,7 +1171,7 @@ end
 function M.PaintRows()
 	local f = M.win
 	if not f then return end
-	if M.Compact() or C.Get("pallypower.team") then return end
+	if C.Get("pallypower.team") then return end
 	-- hauteur ADAPTEE : la fenetre epouse le nombre de joueurs affiches (fini la moitie d ecran vide)
 	local vis = 0
 	for i2 = M.offset + 1, M.offset + M.view do
@@ -1249,11 +1205,6 @@ end
 function M.PaintCells()
 	local f = M.win
 	if not f or not f:IsShown() then return end
-	if M.Compact() then
-		M.PaintMatrix()
-		M.PaintStatus()
-		return
-	end
 	local ar, ag, ab = T.Accent()
 	local bc = T.c.border
 	for i = 1, M.ROWS do
@@ -1296,7 +1247,7 @@ end
 function M.PaintClasses()
 	local f = M.win
 	if not f then return end
-	if M.Compact() or C.Get("pallypower.team") then return end
+	if C.Get("pallypower.team") then return end
 	local n = 0
 	for file in pairs(M.classes) do
 		n = n + 1
@@ -1345,6 +1296,7 @@ function M.Open()
 end
 
 function M.Close()
+	M.PickerClose()
 	if M.win then M.win:Hide() end
 end
 
@@ -2703,26 +2655,6 @@ function M.TeamSet(name, file, b, single)
 	M.peerSingle[name] = ps
 end
 
-function M.TeamCycle(name, file)
-	local opts = {}
-	for j = 1, getn(M.BLESS) do
-		if M.TeamKnows(name, M.BLESS[j]) then tinsert(opts, M.BLESS[j]) end
-	end
-	local cur = M.TeamGet(name, file)
-	local idx = 0
-	for i = 1, getn(opts) do
-		if opts[i] == cur then idx = i end
-	end
-	local nxt = opts[idx + 1]
-	M.TeamSet(name, file, nxt, M.TeamSingle(name, file))
-end
-
-function M.TeamToggle10(name, file)
-	local cur = M.TeamGet(name, file)
-	if not cur then return end
-	M.TeamSet(name, file, cur, not M.TeamSingle(name, file))
-end
-
 -- Repartition d'equipe : chaque paladin qui acceptera l'ordre recoit sa benediction superieure (ASSIGN) puis ses exceptions de
 -- 10 min joueur par joueur (NASSIGN, compris par PallyPowerTW et ShikiPallyPower).
 function M.TeamAuto()
@@ -2823,8 +2755,12 @@ function M.TeamBuild()
 			c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			c:SetScript("OnClick", function()
 				if not (this.pal and this.file) then return end
-				if arg1 == "RightButton" then M.TeamToggle10(this.pal, this.file) else M.TeamCycle(this.pal, this.file) end
-				M.TeamPaint()
+				local pal, file = this.pal, this.file
+				GameTooltip:Hide()
+				M.PickerOpen(this, function(b) return M.TeamKnows(pal, b) end, M.TeamGet(pal, file), function(b, ten)
+					M.TeamSet(pal, file, b, ten)
+					M.TeamPaint()
+				end)
 			end)
 			c:SetScript("OnEnter", function()
 				if not (this.pal and this.file) then return end
@@ -2922,7 +2858,6 @@ end
 function M.TeamApply()
 	local f = M.win
 	M.TeamBuild()
-	f.mx:Hide()
 	for _, b in pairs(f.allB) do b:Hide() end
 	for i = 1, M.MAXCLASS do f.classB[i]:Hide() end
 	for i = 1, M.ROWS do f.rows[i]:Hide() end
@@ -2933,7 +2868,6 @@ function M.TeamApply()
 	f.bOne:Hide()
 	f.bRep:Hide()
 	f.bWis:Hide()
-	f.bView:Hide()
 	f.bTeam.txt:SetText(L("msg.pallypower.team.back"))
 	local first = not M.twin:IsShown()
 	M.twin:Show()
@@ -3042,33 +2976,8 @@ function M.MissLabel(s, k)
 	return name .. " (" .. math.ceil((M.Left(name, s.key) or 0) / 60) .. " min)"
 end
 
--- Pose UNE benediction manquante (celle demandee, sinon la premiere dans l'ordre Rois, Sagesse...). Renvoie vrai si lancee.
--- Bene SUPERIEURE (30 min) forcee sur la premiere unite manquante : la superieure s'applique a toute
--- la classe a portee (comportement serveur), donc un seul lancement couvre tous les membres presents.
-function M.CastGreater(b)
-	if not M.on then return false end
-	if UnitIsDeadOrGhost("player") then return false end
-	M.CheckRoster()
-	if M.nrost == 0 then M.ScanRoster() end
-	local st = M.MiniScan()
-	local s = st[b]
-	if not s or getn(s.units) == 0 then SUI.Print(L("msg.pallypower.allset")) return false end
-	local ri
-	for k = 1, getn(s.units) do
-		if M.Reachable(s.units[k]) then ri = k break end
-	end
-	if not ri then SUI.Print(L("msg.pallypower.norange")) return false end
-	-- nom SUPERIEUR force (independant de l'option pallypower.greater), tel que le grimoire le donne
-	local nm = M.BookName(b, true)
-	if M.LowLevel(s.units[ri]) or M.NoSymbols() or not M.GreaterOK(b, s.units[ri]) then nm = M.CastName(b, true, s.units[ri]) end     -- cible trop basse ou plus de Symbole : benediction simple au bon rang
-	if not nm then SUI.Print(L("msg.pallypower.lowlevel", s.miss[ri])) return false end
-	castOn(s.units[ri], nm)
-	M.Stamp(s.units[ri], b, nm == M.BookName(b, true))
-	M.lastCast = s.miss[ri]
-	if M.mini then M.MiniPaint() end
-	return true
-end
-
+-- Pose UNE benediction manquante : celle demandee (clic sur son icone), sinon la premiere dans l'ordre Rois, Sagesse...
+-- Elle suit TOUJOURS la grille : 30 min ou 10 min selon le reglage du joueur vise. Renvoie vrai si lancee.
 function M.CastNext(b)
 	if not M.on then return false end
 	if UnitIsDeadOrGhost("player") then return false end
@@ -3101,7 +3010,11 @@ function M.CastNext(b)
 			end
 		end
 	end
-	SUI.Print(L("msg.pallypower.allset"))
+	local missing = false
+	for key, st1 in pairs(st) do
+		if (b == nil or b == key) and getn(st1.units) > 0 then missing = true end
+	end
+	SUI.Print(L(missing and "msg.pallypower.norange" or "msg.pallypower.allset"))
 	return false
 end
 
@@ -3124,7 +3037,7 @@ function M.BuildMini()
 		b.cnt:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
 		b:SetScript("OnClick", function()
 			if arg1 == "RightButton" then return end   -- (menu ouvre par le petit bouton o)
-			M.CastGreater(this.bless)
+			M.CastNext(this.bless)
 		end)
 		b:SetScript("OnEnter", function()
 			local s = M.miniState[this.bless]
@@ -3389,7 +3302,7 @@ end
 -- ---------------------------------------------------------------- cycle de vie
 function M.OnKey(key)
 	if key == nil or sfind(key or EMPTY, "^pallypower%.") then
-		if (key == "pallypower.compact" or key == "pallypower.team") and M.win then
+		if key == "pallypower.team" and M.win then
 			M.ApplyView()
 			M.PaintCells()
 		end
@@ -3534,7 +3447,6 @@ SUI.RegisterModule("pallypower", {
 	options = {
 		opt("greater", "bool", 10, true, { simple = true }),
 		opt("greaterlvl", "number", 10.5, M.GREATERLVL, { min = 0, max = 60, step = 1 }),
-		opt("compact", "bool", 15, true, { simple = true }),
 		opt("mini", "bool", 16, true, { simple = true }),
 		opt("minilayout", "choice", 16.5, "row", { choices = { "row", "col", "grid" }, choiceText = miniText, simple = true }),
 		opt("autosingle", "bool", 17, false, { simple = true }),
