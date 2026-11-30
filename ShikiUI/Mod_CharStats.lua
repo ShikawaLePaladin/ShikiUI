@@ -1217,6 +1217,8 @@ function M.Enable()
 	M.ReadConfig()
 	SUI.WhenSafe(M.TryBuild)
 	M.Activate()
+	M.ReadConfig()
+	M.InspectStart()
 	M.ApplyOptions()
 	M.AttachVisibility()       -- idempotent : repose le volet apres une coupure
 end
@@ -1224,6 +1226,7 @@ end
 function M.Disable()
 	M.on = false
 	M.Deactivate()
+	M.InspectStop()
 	M.DetachVisibility()
 	M.ApplyOptions()
 end
@@ -1261,6 +1264,201 @@ function M.PrintDiag()
 	for i = 1, getn(o) do SUI.Print(o[i]) end
 end
 
+-- ---------------------------------------------------------------- inspection : stats de l'EQUIPEMENT du joueur inspecte
+-- Le client 1.12 ne donne ni les stats, ni les talents, ni les buffs d'un autre joueur : on additionne ce que disent les infobulles de
+-- son equipement (objets, enchantements, bonus de set actifs). Motifs ANGLAIS, comme ReadLines.
+local IW, IRH, ILINES = 200, 13, 40
+local SCHOOLS = { "Fire", "Nature", "Frost", "Shadow", "Arcane" }
+M.INSPPATS = {
+	{ "^%+(%d+) Strength", "str" }, { "^%+(%d+) Agility", "agi" }, { "^%+(%d+) Stamina", "sta" }, { "^%+(%d+) Intellect", "int" },
+	{ "^%+(%d+) Spirit", "spi" }, { "^%+(%d+) All Stats", "allstats" }, { "^Stats %+(%d+)", "allstats" },
+	{ "^(%d+) Armor$", "armor" }, { "^%+(%d+) Armor", "armor" }, { "^Reinforced Armor %+(%d+)", "armor" },
+	{ "^%+(%d+) Health", "hp" }, { "^Health %+(%d+)", "hp" }, { "^HP %+(%d+)", "hp" }, { "^%+(%d+) Mana$", "mana" },
+	{ "^Mana %+(%d+)", "mana" },
+	{ "^%+(%d+) Attack Power%.?$", "ap" }, { "^Equip: %+(%d+) Attack Power%.$", "ap" }, { "^Equip: %+(%d+) ranged Attack Power", "rap" },
+	{ "^Equip: Increased Defense %+(%d+)", "defense" }, { "^%+(%d+) Defense", "defense" }, { "^Defense %+(%d+)", "defense" },
+	{ "^%+(%d+) Fire Resistance", "rfire" }, { "^%+(%d+) Nature Resistance", "rnature" }, { "^%+(%d+) Frost Resistance", "rfrost" },
+	{ "^%+(%d+) Shadow Resistance", "rshadow" }, { "^%+(%d+) Arcane Resistance", "rarcane" }, { "^%+(%d+) All Resistances", "allres" },
+	{ "^%+(%d+) Spell Damage and Healing", "sp" }, { "^Spell Damage %+(%d+)", "sp" }, { "^Healing Spells %+(%d+)", "heal" },
+}
+M.INSP = {
+	{ "msg.charstats.p_base", { "armor", "str", "agi", "sta", "int", "spi", "hp", "mana" } },
+	{ "msg.charstats.p_melee", { "ap", "rap", "hit", "crit", "apen" } },
+	{ "msg.charstats.p_spell", { "sp", "heal", "shit", "scrit", "mp5", "spen", "haste" } },
+	{ "msg.charstats.p_defense", { "defense", "dodge", "parry", "block", "bv" } },
+	{ "msg.charstats.insp_res", { "rfire", "rnature", "rfrost", "rshadow", "rarcane" } },
+}
+M.INSPPCT = { hit = true, crit = true, shit = true, scrit = true, haste = true, dodge = true, parry = true, block = true }
+
+local function matchLine(sum, pats, text)
+	for k = 1, getn(pats) do
+		local _, _, v = strfind(text, pats[k][1])
+		if v then
+			local key = pats[k][2]
+			sum[key] = (sum[key] or 0) + tonumber(v)
+		end
+	end
+end
+
+-- Somme de l'equipement de 'unit' ; renvoie la table des totaux et le nombre d'objets lus.
+function M.InspectScan(unit)
+	M.BuildTip()
+	local sum, seen, items = {}, {}, 0
+	for slot = 1, 19 do
+		M.tip:SetOwner(UIParent, "ANCHOR_NONE")
+		if M.tip:SetInventoryItem(unit, slot) then
+			items = items + 1
+			local n = M.tip:NumLines()
+			if n > MAXLINES then n = MAXLINES end
+			for i = 1, n do
+				local fs = getglobal(M.lineNames[i])
+				local text = fs and fs:GetText()
+				-- un bonus de set ACTIF commence par "Set: " et se repete sur chaque piece : compte une seule fois
+				if text and strfind(text, "^Set: ") then
+					if seen[text] then
+						text = nil
+					else
+						seen[text] = true
+						text = "Equip: " .. string.sub(text, 6)
+					end
+				end
+				if text then
+					matchLine(sum, M.PATS, text)
+					matchLine(sum, M.INSPPATS, text)
+				end
+			end
+		end
+	end
+	local all = sum.allstats
+	if all then
+		local k = { "str", "agi", "sta", "int", "spi" }
+		for i = 1, getn(k) do sum[k[i]] = (sum[k[i]] or 0) + all end
+	end
+	all = sum.allres
+	if all then
+		for i = 1, getn(SCHOOLS) do
+			local k = "r" .. string.lower(SCHOOLS[i])
+			sum[k] = (sum[k] or 0) + all
+		end
+	end
+	return sum, items
+end
+
+function M.InspectBuild()
+	if M.insp then return end
+	local frame = getglobal("InspectFrame")
+	if not frame then return end                -- interface d'inspection pas encore chargee par le jeu
+	local par = getglobal("InspectPaperDollFrame") or frame
+	local p = CreateFrame("Frame", "ShikiUI_InspectStats", par)
+	p:SetWidth(IW)
+	p:SetHeight(60)
+	local lv = par:GetFrameLevel()
+	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
+	T.Backdrop(p, T.c.bg, T.c.border)
+	p:EnableMouse(true)
+	p.title = T.Text(p, 11, T.c.text, "LEFT")
+	p.title:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -7)
+	p.sub = T.Text(p, 9, T.c.dim, "LEFT")
+	p.sub:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -21)
+	p.l, p.v = {}, {}
+	for i = 1, ILINES do
+		local y = -(34 + (i - 1) * IRH)
+		p.l[i] = T.Text(p, 11, T.c.dim, "LEFT")
+		p.l[i]:SetPoint("TOPLEFT", p, "TOPLEFT", 10, y)
+		p.v[i] = T.Text(p, 11, T.c.text, "RIGHT")
+		p.v[i]:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, y)
+	end
+	M.insp, M.inspFrame = p, frame
+end
+
+function M.InspectShow(sum, items, name)
+	local p = M.insp
+	local n = 0
+	local ar, ag, ab = T.Accent()
+	local function line(label, value, head)
+		if n >= ILINES then return end
+		n = n + 1
+		p.l[n]:SetText(label)
+		p.v[n]:SetText(value)
+		if head then
+			p.l[n]:SetTextColor(ar, ag, ab, 1)
+		else
+			p.l[n]:SetTextColor(T.c.dim[1], T.c.dim[2], T.c.dim[3], 1)
+		end
+		p.l[n]:Show()
+		p.v[n]:Show()
+	end
+	for s = 1, getn(M.INSP) do
+		local sec, headed = M.INSP[s], false
+		for i = 1, getn(sec[2]) do
+			local k = sec[2][i]
+			local v = sum[k]
+			if v and v > 0 then
+				if not headed then
+					headed = true
+					line(L(sec[1]), "", true)
+				end
+				line(L("msg.charstats.insp." .. k), M.INSPPCT[k] and (v .. "%") or ("+" .. v), false)
+			end
+		end
+	end
+	for i = n + 1, ILINES do
+		p.l[i]:Hide()
+		p.v[i]:Hide()
+	end
+	p.title:SetText(name or "")
+	p.sub:SetText(L("msg.charstats.insp_sub", items))
+	p:SetHeight(34 + n * IRH + 8)
+	p:ClearAllPoints()
+	if M.cfg.side == "left" then
+		p:SetPoint("TOPRIGHT", M.inspFrame, "TOPLEFT", INS_L - GAP, -INS_T)
+	else
+		p:SetPoint("TOPLEFT", M.inspFrame, "TOPRIGHT", GAP - INS_R, -INS_T)
+	end
+	p:Show()
+end
+
+-- Minuterie : rien tant que la fenetre d'inspection est fermee ; relit quand le joueur ou un objet change, puis quelques fois de plus
+-- (le client recoit les infobulles avec un peu de retard).
+function M.InspectTick()
+	local frame = getglobal("InspectFrame")
+	if not M.on or not C.Get("charstats.inspect") then
+		if M.insp then M.insp:Hide() end
+		M.inspSig = nil
+		return
+	end
+	if not frame or not frame:IsVisible() then
+		M.inspSig = nil
+		return
+	end
+	M.InspectBuild()
+	local unit = frame.unit or "target"
+	local name = UnitName(unit)
+	if not M.insp or not name then return end
+	local sig = name
+	for slot = 1, 19 do sig = sig .. "|" .. tostring(GetInventoryItemLink(unit, slot) or "") end
+	if sig ~= M.inspSig then
+		M.inspSig = sig
+		M.inspLeft = 4
+	end
+	if M.inspLeft <= 0 then return end
+	M.inspLeft = M.inspLeft - 1
+	local sum, items = M.InspectScan(unit)
+	M.InspectShow(sum, items, name)
+end
+
+function M.InspectStart()
+	if M.inspTask then return end
+	M.inspTask = SUI.Every(0.5, function() M.Call("inspect", M.InspectTick) end, "charstats.inspect", true)
+end
+
+function M.InspectStop()
+	if M.inspTask then SUI.Cancel(M.inspTask) end
+	M.inspTask = nil
+	M.inspSig = nil
+	if M.insp then M.insp:Hide() end
+end
+
 -- ---------------------------------------------------------------- declaration
 SUI.RegisterCategory("charstats", 43)
 
@@ -1277,6 +1475,7 @@ local CS_OPTIONS = {
 		opt("width", "number", 25, 290, { min = 240, max = 360, step = 10 }),
 		opt("dec", "number", 35, 2, { min = 0, max = 2, step = 1 }),
 		opt("combat", "bool", 40, true),
+		opt("inspect", "bool", 15, true, { simple = true }),
 }
 -- Option commune du socle : visibilite conditionnelle (charstats.vis / .fade).
 if SUI.Visibility then
