@@ -68,7 +68,7 @@ local PLAIN = {
 }
 local function fold(s)
 	local out = string.lower(s)
-	out = string.gsub(out, "\195[\128-\191]", PLAIN)
+	out = string.gsub(out, "\195[\128-\191]", function(seq) return PLAIN[seq] or seq end)
 	return out
 end
 M.fold = fold

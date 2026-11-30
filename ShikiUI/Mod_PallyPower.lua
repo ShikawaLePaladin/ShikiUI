@@ -46,7 +46,7 @@ local PLAIN = {
 }
 local function fold(s)
 	local out = slower(s)
-	out = sgsub(out, "\195[\128-\191]", PLAIN)
+	out = sgsub(out, "\195[\128-\191]", function(seq) return PLAIN[seq] or seq end)
 	return out
 end
 local GAMEFR = (getglobal("GetLocale") and getglobal("GetLocale")() == "frFR") and true or false
