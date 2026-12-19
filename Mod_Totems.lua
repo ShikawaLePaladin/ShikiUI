@@ -68,7 +68,7 @@ local PLAIN = {
 }
 local function fold(s)
 	local out = string.lower(s)
-	out = string.gsub(out, "\195[\128-\191]", PLAIN)
+	out = string.gsub(out, "\195[\128-\191]", function(seq) return PLAIN[seq] or seq end)
 	return out
 end
 M.fold = fold
@@ -82,6 +82,13 @@ for i = 1, getn(M.DATA) do
 	if rec.fr then M.byName[rec.fr] = rec end
 	M.byFold[fold(rec.name)] = rec
 	if rec.fr then M.byFold[fold(rec.fr)] = rec end
+	-- nom reel du client francais (Api.SPELLFR) : reconnu partout, en plus de l'ancien nom ci-dessus
+	local real = SUI.Api.SPELLFR[rec.name]
+	if real then
+		d[5] = real
+		M.byName[real] = rec
+		M.byFold[fold(real)] = rec
+	end
 	table.insert(M.list[rec.el], rec.key)
 end
 
@@ -178,7 +185,7 @@ end
 
 -- ---------------------------------------------------------------- pose et suivi
 function M.Place(name, now)
-	if name == "Totemic Recall" then M.Clear() return end
+	if SUI.Api.SpellEN(name) == "Totemic Recall" then M.Clear() return end
 	local d = M.byName[name]
 	if not d then return end
 	local el = d.el

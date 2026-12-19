@@ -46,7 +46,7 @@ local PLAIN = {
 }
 local function fold(s)
 	local out = slower(s)
-	out = sgsub(out, "\195[\128-\191]", PLAIN)
+	out = sgsub(out, "\195[\128-\191]", function(seq) return PLAIN[seq] or seq end)
 	return out
 end
 local GAMEFR = (getglobal("GetLocale") and getglobal("GetLocale")() == "frFR") and true or false
@@ -70,20 +70,20 @@ M.tip = nil              -- infobulle cachee pour lire les noms de buffs (creee 
 M.BLESS = { "kings", "wisdom", "might", "salvation", "light", "sanctuary" }
 M.SPELLS = { kings = "Blessing of Kings", wisdom = "Blessing of Wisdom", might = "Blessing of Might",
 	salvation = "Blessing of Salvation", light = "Blessing of Light", sanctuary = "Blessing of Sanctuary" }
--- Jeux par defaut d'une classe (bouton de classe). [donnees du jeu]
+-- Benediction par defaut d'une classe (bouton Defauts). [donnees du jeu]
 M.CLASSDEF = {
-	WARRIOR = { kings = true, might = true }, ROGUE = { kings = true, might = true }, HUNTER = { kings = true, might = true },
-	MAGE = { kings = true, wisdom = true }, WARLOCK = { kings = true, wisdom = true }, PRIEST = { kings = true, wisdom = true },
-	DRUID = { kings = true, wisdom = true }, SHAMAN = { kings = true, wisdom = true }, PALADIN = { kings = true, wisdom = true },
+	WARRIOR = { might = true }, ROGUE = { might = true }, HUNTER = { might = true },
+	MAGE = { wisdom = true }, WARLOCK = { wisdom = true }, PRIEST = { wisdom = true },
+	DRUID = { wisdom = true }, SHAMAN = { wisdom = true }, PALADIN = { wisdom = true },
 }
-M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of Crusader" }
+M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of the Crusader" }
 M.GREATERPFX = "Greater "
 -- Noms FR (client frFR depuis OctoWow) : incantations, jugements et lecture d'infobulle selon la langue du jeu.
 -- Sequences d'echappement ASCII : \195\169 = e accentue, etc. (comparaisons faites en plie, voir fold plus bas).
 M.SPELLS_FR = { kings = "Ben\195\169diction des Rois", wisdom = "Ben\195\169diction de Sagesse", might = "Ben\195\169diction de Puissance",
-	salvation = "Ben\195\169diction de Salut", light = "Ben\195\169diction de Lumi\195\168re", sanctuary = "Ben\195\169diction de Sanctuaire" }
+	salvation = "Ben\195\169diction de Salut", light = "Ben\195\169diction de Lumi\195\168re", sanctuary = "B\195\169n\195\169diction du sanctuaire" }
 M.GREATER_FR = "Ben\195\169diction sup\195\169rieure "
-M.SPELLS_GFR = { kings = "Ben\195\169diction sup\195\169rieure des Rois", wisdom = "Ben\195\169diction sup\195\169rieure de Sagesse", might = "Ben\195\169diction sup\195\169rieure de Puissance", salvation = "Ben\195\169diction sup\195\169rieure de Salut", light = "Ben\195\169diction sup\195\169rieure de Lumi\195\168re", sanctuary = "Ben\195\169diction sup\195\169rieure de Sanctuaire" }
+M.SPELLS_GFR = { kings = "B\195\169n\195\169diction des rois sup\195\169rieure", wisdom = "B\195\169n\195\169diction de sagesse sup\195\169rieure", might = "B\195\169n\195\169diction de puissance sup\195\169rieure", salvation = "B\195\169n\195\169diction de salut sup\195\169rieure", light = "B\195\169n\195\169diction de lumi\195\168re sup\195\169rieure", sanctuary = "B\195\169n\195\169diction du sanctuaire sup\195\169rieure" }
 M.JUDGES_FR = { light = "Jugement de Lumi\195\168re", wisdom = "Jugement de Sagesse", crusader = "Jugement du crois\195\169" }
 M.ROWS = 40
 M.MAXCLASS = 10
@@ -98,6 +98,32 @@ local function deepCopy(t)
 end
 
 -- Une grille PAR PERSONNAGE (ShikiUIDB.global.pallypower.assignc[Nom-Royaume]) ; la 1re fois, l'ancienne grille commune est copiee.
+-- Un paladin ne maintient qu'UNE benediction par cible : on garde `keep`, les autres sont retirees.
+function M.OnlyBless(a, keep)
+	for j = 1, getn(M.BLESS) do
+		local k = M.BLESS[j]
+		if k ~= keep then
+			a[k] = nil
+			if a.sg then a.sg[k] = nil end
+		end
+	end
+end
+
+-- Anciennes sauvegardes avec plusieurs benedictions : on garde celle de 10 min (reglage voulu pour ce joueur), sinon la premiere.
+function M.Normalize(db)
+	for _, a in pairs(db) do
+		local keep
+		for j = 1, getn(M.BLESS) do
+			local k = M.BLESS[j]
+			if a[k] and a.sg and a.sg[k] then keep = keep or k end
+		end
+		for j = 1, getn(M.BLESS) do
+			if a[M.BLESS[j]] then keep = keep or M.BLESS[j] end
+		end
+		if keep then M.OnlyBless(a, keep) end
+	end
+end
+
 function M.LoadAssign()
 	local all = C.GetGlobal("pallypower.assignc")
 	if type(all) ~= "table" then
@@ -114,6 +140,7 @@ function M.LoadAssign()
 	end
 	M.assignKey = key
 	M.assign = db
+	M.Normalize(db)
 end
 
 local function asg(name)
@@ -170,7 +197,7 @@ function M.Toggle(name, b, want)
 	local a = asg(name)
 	unsingle(a)
 	if want == nil then want = not a[b] end
-	if want then a[b] = true else a[b] = nil end
+	if want then a[b] = true M.OnlyBless(a, b) else a[b] = nil end
 	if a.sg then a.sg[b] = nil end
 	saveAssign()
 	M.PaintCells()
@@ -181,6 +208,7 @@ function M.Put10(name, b, ten)
 	local a = asg(name)
 	unsingle(a)
 	a[b] = true
+	M.OnlyBless(a, b)
 	if ten then
 		if not a.sg then a.sg = {} end
 		a.sg[b] = true
@@ -215,7 +243,13 @@ end
 function M.SetAll(b, want)
 	for i = 1, M.nrost do
 		local a = asg(M.roster[i].name)
-		if want then a[b] = true else a[b] = nil end
+		if want then
+			unsingle(a)
+			a[b] = true
+			M.OnlyBless(a, b)
+		else
+			a[b] = nil
+		end
 	end
 	saveAssign()
 	M.PaintCells()
@@ -247,11 +281,44 @@ local function rosterAdd(name, unit, file)
 	end
 	if M.nrost >= M.ROWS then return end
 	M.nrost = M.nrost + 1
-	M.roster[M.nrost] = { name = name, unit = unit, file = file or "WARRIOR" }
+	M.roster[M.nrost] = { name = name, unit = unit, file = file or "WARRIOR", unk = not file }
+end
+
+-- Ce que le jeu dit du groupe en ce moment (noms et classes). Un membre loin ou en train d'arriver peut etre annonce sans nom
+-- ou sans classe, sans nouvel evenement ensuite : la liste restait fausse jusqu'au /reload.
+function M.RosterSig()
+	local out, n = {}, 0
+	local gnr = getglobal("GetNumRaidMembers")
+	local nr = type(gnr) == "function" and gnr() or 0
+	if nr > 0 then
+		local gri = getglobal("GetRaidRosterInfo")
+		for i = 1, gri and nr or 0 do
+			local name, _, _, _, _, file = gri(i)
+			n = n + 1
+			out[n] = tostring(name) .. ":" .. tostring(file)
+		end
+	else
+		local gnp = getglobal("GetNumPartyMembers")
+		local np = type(gnp) == "function" and gnp() or 0
+		for i = 1, np do
+			local u = "party" .. i
+			local _, file = UnitClass(u)
+			n = n + 1
+			out[n] = tostring(UnitName(u)) .. ":" .. tostring(file)
+		end
+	end
+	return table.concat(out, ",")
+end
+
+-- Relit la liste si le groupe a change depuis la derniere lecture.
+function M.CheckRoster()
+	if M.on and not M.demo and M.rsig and M.RosterSig() ~= M.rsig then M.OnRoster() end
 end
 
 function M.ScanRoster()
+	M.rsig = M.RosterSig()
 	M.nrost = 0
+	for i = 1, M.ROWS do M.roster[i] = nil end      -- groupe qui retrecit : aucune ancienne entree ne reste (ligne fantome)
 	local nr = 0
 	local gnr = getglobal("GetNumRaidMembers")
 	if type(gnr) == "function" then nr = gnr() or 0 end
@@ -283,7 +350,34 @@ function M.ScanRoster()
 end
 
 function M.OnRoster()
-	if M.on and not M.demo then M.ScanRoster() end
+	if M.on and not M.demo then
+		M.ScanRoster()
+		M.PrunePeers()
+		M.AutoNew()
+	end
+end
+
+-- Un paladin parti ne doit plus "couvrir" de benediction ; un nouvel arrivant ne parle que si on lui demande (REQ).
+function M.PrunePeers()
+	local here = {}
+	for i = 1, M.nrost do here[M.roster[i].name] = true end
+	local lists = { M.peers, M.peerKnown, M.peerSingle, M.peerFree, M.peerTanks, M.peerNormal, M.peerTalent }
+	for i = 1, 7 do
+		local t = lists[i]
+		if t then
+			for name in pairs(t) do
+				if not here[name] then t[name] = nil end
+			end
+		end
+	end
+	local n = M.nrost
+	if n ~= M.lastSize then
+		M.lastSize = n
+		if n > 1 and M.SyncReq then
+			if M.rtask then SUI.Cancel(M.rtask) end
+			M.rtask = SUI.After(3, function() M.rtask = nil if M.on then M.SyncReq() M.SyncSoon() end end, "pp.syncreq")
+		end
+	end
 end
 
 -- ---------------------------------------------------------------- benedictions posees ?
@@ -322,23 +416,115 @@ function M.HasBuff(unit, base)
 		fwant = fold(M.SPELLS_FR[id])
 		fgw = fold(M.SPELLS_GFR[id] or (M.GREATER_FR .. M.SPELLS_FR[id]))
 	end
+	-- noms reconnus par l'icone dans le grimoire (autre traduction que les notres)
+	local bs = id and M.byIcon and M.byIcon["s:" .. id]
+	local bg = id and M.byIcon and M.byIcon["g:" .. id]
+	if bs then bs = fold(bs) end
+	if bg then bg = fold(bg) end
 	for n in pairs(names) do
-		if n == want or n == gw or n == fwant or n == fgw then return true end
+		if n == want or n == gw or n == fwant or n == fgw or n == bs or n == bg then return true end
 	end
 	return false
 end
 
--- ---------------------------------------------------------------- cycle de benediction
--- Nom reel du sort selon la langue du jeu (frFR chez OctoWow : "Ben959diction sup959rieure des Rois"), sinon EN.
-function M.SpellName(b, single)
-	local gr = C.Get("pallypower.greater") and not single
-	if GAMEFR and M.SPELLS_FR[b] then
-		if gr then return M.SPELLS_GFR[b] or (M.GREATER_FR .. M.SPELLS_FR[b]) end
-		return M.SPELLS_FR[b]
+-- ---------------------------------------------------------------- chronos
+-- Le client ne donne pas la duree des benedictions posees sur les AUTRES : le module compte a partir de SES lancements
+-- (30 min la superieure, 10 min la simple). Heure reelle (time) : les chronos survivent a un /reload ou une reconnexion.
+M.DUR_SINGLE, M.DUR_GREATER = 600, 1800
+
+function M.Now()
+	local t = getglobal("time")
+	if type(t) == "function" then return t() end
+	return GetTime()
+end
+
+function M.Timers()
+	local all = C.GetGlobal("pallypower.timers")
+	if type(all) ~= "table" then
+		all = {}
+		C.SetGlobal("pallypower.timers", all)
 	end
-	local base = M.SPELLS[b]
-	if gr then return M.GREATERPFX .. base end
-	return base
+	local key = M.assignKey or "?"
+	if type(all[key]) ~= "table" then all[key] = {} end
+	return all[key]
+end
+
+-- Apres un lancement : la superieure couvre toute la classe visible. Un paladin = une benediction par joueur.
+function M.Stamp(unit, b, greater)
+	if M.demo then return end
+	local file
+	for i = 1, M.nrost do
+		if M.roster[i].unit == unit then file = M.roster[i].file end
+	end
+	local t, prev = M.Timers(), {}
+	local vis = getglobal("UnitIsVisible")
+	local e = M.Now() + (greater and M.DUR_GREATER or M.DUR_SINGLE)
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		if r.unit == unit or (greater and r.file == file and (type(vis) ~= "function" or vis(r.unit))) then
+			prev[r.name] = t[r.name] or false
+			t[r.name] = { b = b, e = e }
+		end
+	end
+	M.lastStamp = { at = GetTime(), prev = prev }
+end
+
+-- Le serveur a refuse le sort : les chronos d'avant reviennent.
+function M.Unstamp()
+	local s = M.lastStamp
+	if not s or GetTime() - s.at > 1 then return end
+	local t = M.Timers()
+	for name, rec in pairs(s.prev) do
+		if rec then t[name] = rec else t[name] = nil end
+	end
+	M.lastStamp = nil
+end
+
+-- Secondes restantes de MA benediction b sur ce joueur ; nil = pas de chrono.
+function M.Left(name, b)
+	local rec = M.Timers()[name]
+	if not rec or rec.b ~= b then return nil end
+	local left = rec.e - M.Now()
+	if left <= 0 then return nil end
+	return left
+end
+
+function M.Expiring(name, b)
+	local limit = (C.Get("pallypower.rebuff") or 4) * 60
+	if limit <= 0 then return false end
+	local left = M.Left(name, b)
+	return (left and left < limit) and true or false
+end
+
+-- ---------------------------------------------------------------- cycle de benediction
+-- La langue annoncee par le client (GetLocale) ne dit pas dans quelle langue sont les sorts : chez OctoWow un client "enUS" peut avoir
+-- des sorts en francais, et l'inverse. Le nom lance est donc celui LU DANS LE GRIMOIRE : anglais ou francais, puis a defaut par l'icone
+-- (independante de la langue). Sans grimoire lisible, on retombe sur la langue du client.
+local function inBook(en, fr)
+	local k = M.known
+	if not k then return nil end
+	return (en and k[fold(en)]) or (fr and k[fold(fr)]) or nil
+end
+
+-- Nom de la benediction b : greater = superieure, sinon simple
+function M.BookName(b, greater)
+	local en = greater and (M.GREATERPFX .. M.SPELLS[b]) or M.SPELLS[b]
+	local fr = M.SPELLS_FR[b]
+	if greater and fr then fr = M.SPELLS_GFR[b] or (M.GREATER_FR .. fr) end
+	local real = inBook(en, fr)
+	if not real and M.byIcon then real = M.byIcon[(greater and "g:" or "s:") .. b] end
+	if real then return real end
+	if GAMEFR and fr then return fr end
+	return en
+end
+
+function M.JudgeName(jid)
+	if not M.JUDGES[jid] or jid == "none" then return EMPTY end
+	return inBook(M.JUDGES[jid], M.JUDGES_FR[jid]) or (GAMEFR and M.JUDGES_FR[jid]) or M.JUDGES[jid]
+end
+
+function M.SpellName(b, single)
+	return M.BookName(b, C.Get("pallypower.greater") and not single)
 end
 
 -- Niveaux d'apprentissage des rangs (1.12) : le client refuse un rang trop haut sur une cible de bas niveau ("niveau trop bas").
@@ -370,11 +556,30 @@ end
 
 -- Nom complet du sort pour une unite : single = 10 min ; rang adapte au niveau.
 -- Renvoie aussi le booleen "simple" reellement utilise.
+-- La Salut superieure touche TOUTE la classe : interdite si un membre de la classe est tank ou n'a pas la Salut chez moi
+-- (case videe a la main). Les autres la recoivent alors en 10 min.
+function M.GreaterOK(b, unit)
+	if b ~= "salvation" or not unit then return true end
+	local file
+	for i = 1, M.nrost do
+		if M.roster[i].unit == unit then file = M.roster[i].file end
+	end
+	if not file then return true end
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		if r.file == file then
+			local a = M.assign and M.assign[r.name]
+			if M.IsTank(r.name) or not (a and a.salvation) then return false end
+		end
+	end
+	return true
+end
+
 function M.CastName(b, single, unit)
-	if not single and M.LowLevel(unit) then single = true end
+	if not single and (M.LowLevel(unit) or not M.GreaterOK(b, unit)) then single = true end
 	local rk = M.RankFor(b, unit)
 	local nm = M.SpellName(b, single)
-	if single and rk then nm = nm .. "(" .. (GAMEFR and "Rang " or "Rank ") .. rk .. ")" end
+	if single and rk then nm = nm .. "(" .. (M.rankWord or (GAMEFR and "Rang" or "Rank")) .. " " .. rk .. ")" end
 	return nm, single
 end
 
@@ -473,6 +678,7 @@ function M.BuildPairs()
 	-- deux passes : d'abord les benedictions de classe (30 min), ensuite les benedictions simples (10 min).
 	-- Une benediction de classe touche TOUTE la classe : posee apres, elle ecraserait la benediction simple d'un autre joueur de la classe
 	-- (ex. Sagesse de classe sur le druide soigneur ecraserait Puissance 10 min sur le druide feral).
+	local renewed = {}      -- classes qui vont recevoir une superieure pendant ce cycle
 	for pass = 1, 2 do
 		for i = 1, M.nrost do
 			local r = M.roster[i]
@@ -483,9 +689,13 @@ function M.BuildPairs()
 					if a[b] then
 						-- cible de bas niveau : benediction simple, au rang que son niveau permet (seconde passe)
 						local nm, single = M.CastName(b, M.IsSingle(a, b) or M.noSym, r.unit)
-						if nm and M.Knows(b) and (pass == 2) == single and not M.HasBuff(r.unit, M.SPELLS[b]) then
+						if nm and M.Knows(b) and (pass == 2) == single
+							and ((pass == 2 and renewed[r.file]) or M.Expiring(r.name, b) or not M.HasBuff(r.unit, M.SPELLS[b])) then
 							M.npairs = M.npairs + 1
-							M.pairs[M.npairs] = { unit = r.unit, name = nm, base = M.SPELLS[b], frb = GAMEFR and M.SPELLS_FR[b] or nil, who = r.name, tries = 0 }
+							local greater = (not single and C.Get("pallypower.greater")) and true or false
+							if greater then renewed[r.file] = true end
+							M.pairs[M.npairs] = { unit = r.unit, name = nm, base = M.SPELLS[b], frb = GAMEFR and M.SPELLS_FR[b] or nil, who = r.name, tries = 0,
+								b = b, greater = greater, force = (pass == 2 and renewed[r.file]) or nil }
 						end
 					end
 				end
@@ -523,6 +733,7 @@ function M.CastStep()
 			lp.checks = 0
 			lp.tries = lp.tries + 1
 			castOn(lp.unit, lp.name)
+			M.Stamp(lp.unit, lp.b, lp.greater)
 			return
 		end
 		M.lastp = nil
@@ -534,12 +745,13 @@ function M.CastStep()
 		if p and UnitExists(p.unit) and not UnitIsDead(p.unit) and (not p.who or UnitName(p.unit) == p.who) then
 			-- buffs relus a neuf : une benediction superieure posee plus haut couvre peut-etre deja toute la classe, ou un autre paladin est passe
 			M.buffNames[p.unit] = nil
-			if M.HasBuff(p.unit, p.base) then
+			if not p.force and M.HasBuff(p.unit, p.base) and not (p.who and M.Expiring(p.who, p.b)) then
 				-- deja couvert
 			elseif not M.Reachable(p.unit) then
 				M.skipped = (M.skipped or 0) + 1      -- hors de portee / de vue : ignore pour ce cycle
 			else
 				castOn(p.unit, p.name)
+				M.Stamp(p.unit, p.b, p.greater)
 				p.tries = 1
 				M.lastp = p
 				M.castn = M.castn + 1
@@ -561,7 +773,7 @@ function M.CastAll()
 	if M.task then SUI.Cancel(M.task) M.task = nil end
 	-- le jugement part avant tout, meme si plus personne ne manque (c'est un geste a part)
 	local jid = C.Get("pallypower.judge") or "none"
-	local j = (GAMEFR and M.JUDGES_FR[jid]) or M.JUDGES[jid] or EMPTY
+	local j = M.JudgeName(jid)
 	if j ~= EMPTY and UnitExists("target") and UnitCanAttack("player", "target") then CastSpellByName(j) end
 	M.BuildPairs()
 	if M.npairs == 0 then
@@ -588,12 +800,10 @@ local function cellClick()
 	if not (b.who and b.bless) then return end
 	local a = M.assign[b.who]
 	if a then unsingle(a) end
-	if not (a and a[b.bless]) then
-		M.Put10(b.who, b.bless, false)      -- vide -> benediction superieure (30 min)
-	elseif (a.sg and a.sg[b.bless]) or a.single then
-		M.Toggle(b.who, b.bless, false)     -- 10 min -> vide
+	if a and a[b.bless] and not M.IsSingle(a, b.bless) then
+		M.Toggle(b.who, b.bless, false)
 	else
-		M.Put10(b.who, b.bless, true)       -- 30 min -> 10 min : le clic gauche fait defiler vide / 30 min / 10 min
+		M.Put10(b.who, b.bless, false)      -- superieure (30 min), a la place de l'ancienne
 	end
 end
 
@@ -602,10 +812,10 @@ local function cellRClick()
 	if not (b.who and b.bless) then return end
 	local a = M.assign[b.who]
 	if a then unsingle(a) end
-	if a and a[b.bless] and ((a.sg and a.sg[b.bless]) or a.single) then
+	if a and a[b.bless] and M.IsSingle(a, b.bless) then
 		M.Toggle(b.who, b.bless, false)
 	else
-		M.Put10(b.who, b.bless, true)
+		M.Put10(b.who, b.bless, true)       -- 10 min, a la place de l'ancienne
 	end
 end
 
@@ -685,7 +895,9 @@ function M.Build()
 	f.classB = {}
 	for i = 1, M.MAXCLASS do
 		local b = mkBtn(f, EMPTY, 46, 18, function()
-			if this.file then M.SetClass(this.file, true) end
+			local file = this.file
+			if not file then return end
+			M.PickerOpen(this, M.Knows, M.MyClassBless(file), function(bless, ten) M.ApplyClassAssign(file, bless, ten) end)
 		end, function()
 			if this.file then M.SetClass(this.file, false) end
 		end)
@@ -772,9 +984,6 @@ function M.Build()
 	tip(f.bRep, "msg.pallypower.tip.report")
 	f.bWis = mkBtn(f, L("msg.pallypower.b.whisper"), 80, 20, function() M.WhisperAll() end)
 	tip(f.bWis, "msg.pallypower.tip.whisper")
-	M.BuildMatrix(f)
-	f.bView = mkBtn(f, EMPTY, 96, 20, function() C.Set("pallypower.compact", not M.Compact()) end)
-	f.bView:SetPoint("BOTTOM", f, "BOTTOM", 0, 8)
 	f.bTeam = mkBtn(f, L("msg.pallypower.b.team"), 62, 18, function() M.TeamToggle() end)
 	f.bTeam:SetPoint("TOPRIGHT", f, "TOPRIGHT", -46, -4)
 	T.GearButton(f, "pallypower", { size = 14, point = "TOPRIGHT", x = -26, y = -4, title = L("msg.pallypower.gear") })
@@ -791,20 +1000,13 @@ function M.Build()
 	end)
 end
 
--- ---------------------------------------------------------------- vue compacte : une icone par benediction et par classe
--- (dans l'esprit de la grille d'icones de l'addon PallyPower : colonnes = classes presentes, lignes = benedictions)
+-- ---------------------------------------------------------------- icones et classes
 M.BICON = { kings = "Spell_Magic_MageArmor", wisdom = "Spell_Holy_SealOfWisdom", might = "Spell_Holy_FistOfJustice",
 	salvation = "Spell_Holy_SealOfSalvation", light = "Spell_Holy_PrayerOfHealing02", sanctuary = "Spell_Holy_GreaterBlessingofSanctuary" }
 M.CORDER = { "WARRIOR", "ROGUE", "HUNTER", "MAGE", "WARLOCK", "PRIEST", "DRUID", "SHAMAN", "PALADIN" }
 M.CCOORD = { WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, ROGUE = { 0.5, 0.75, 0, 0.25 }, DRUID = { 0.75, 1, 0, 0.25 },
 	HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 }, PRIEST = { 0.5, 0.75, 0.25, 0.5 }, WARLOCK = { 0.75, 1, 0.25, 0.5 },
 	PALADIN = { 0, 0.25, 0.5, 0.75 } }
-local CELL, GAP = 34, 4
-
-function M.Compact()
-	return C.Get("pallypower.compact") ~= false
-end
-
 -- (nombre de joueurs de la classe, nombre qui portent cette attribution)
 function M.ClassState(file, b)
 	local n, have = 0, 0
@@ -818,17 +1020,7 @@ function M.ClassState(file, b)
 	return n, have
 end
 
-function M.SetClassBless(file, b, want)
-	for i = 1, M.nrost do
-		local r = M.roster[i]
-		if r.file == file then
-			local a = asg(r.name)
-			if want then a[b] = true else a[b] = nil end
-		end
-	end
-	saveAssign()
-	M.PaintCells()
-end
+local CELL = 34
 
 local function iconBtn(parent, tex)
 	local b = CreateFrame("Button", nil, parent)
@@ -844,176 +1036,118 @@ local function iconBtn(parent, tex)
 	return b
 end
 
-function M.BuildMatrix(f)
-	local mx = CreateFrame("Frame", nil, f)
-	mx:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-	mx:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-	f.mx = mx
-	mx.cols = {}
-	for i = 1, M.MAXCLASS do
-		local c = iconBtn(mx, "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
-		c.icon:SetTexCoord(0, 0.25, 0, 0.25)
-		c.count = T.Text(c, 10, T.c.text, "CENTER", true)
-		c.count:SetPoint("BOTTOM", c, "BOTTOM", 0, 2)
-		c:SetScript("OnClick", function()
-			if this.file then M.SetClass(this.file, arg1 ~= "RightButton") end
-		end)
-		c:Hide()
-		mx.cols[i] = c
-	end
-	mx.rows = {}
-	for j = 1, getn(M.BLESS) do
-		local b = M.BLESS[j]
-		local row = { cells = {} }
-		row.head = iconBtn(mx, "Interface\\Icons\\" .. M.BICON[b])
-		row.head.bless = b
-		row.head:SetScript("OnClick", function()
-			if arg1 == "RightButton" then M.SetAll(this.bless, false) else M.SetAll(this.bless, not M.AllHave(this.bless)) end
-		end)
-		row.label = T.Text(mx, 11, T.c.text, "LEFT")
-		row.label:SetText(L("mod.pallypower.bless." .. b))
-		for i = 1, M.MAXCLASS do
-			local cell = iconBtn(mx, "Interface\\Icons\\" .. M.BICON[b])
-			cell.bless = b
-			cell:SetScript("OnClick", function()
-				local c = this
-				if not c.file then return end
-				local n, have = M.ClassState(c.file, c.bless)
-				if arg1 == "RightButton" then M.SetClassBless(c.file, c.bless, false) else M.SetClassBless(c.file, c.bless, have < n) end
-			end)
-			cell:Hide()
-			row.cells[i] = cell
-		end
-		mx.rows[j] = row
-	end
-	mx:Hide()
+-- ---------------------------------------------------------------- petit menu de choix (une icone par benediction)
+local PSIZE, PGAP = 26, 3
+
+function M.PickerClose()
+	if M.picker then M.picker:Hide() end
 end
 
--- Place et peint la grille compacte : classes presentes en colonnes, une icone par benediction.
-function M.PaintMatrix()
-	local f = M.win
-	if not f or not f.mx then return end
-	local mx = f.mx
+function M.PickerBuild()
+	if M.picker then return end
+	local p = CreateFrame("Frame", "ShikiUI_PPPicker", M.win)
+	p:SetWidth(8 + (getn(M.BLESS) + 1) * (PSIZE + PGAP))
+	p:SetHeight(PSIZE + 22)
+	T.Backdrop(p, T.c.panel, T.c.border)
+	p:SetFrameStrata("FULLSCREEN_DIALOG")
+	p:SetClampedToScreen(true)
+	p:EnableMouse(true)
+	p:Hide()
+	p.b = {}
+	for i = 1, getn(M.BLESS) + 1 do
+		local bless = M.BLESS[i]                  -- la derniere case (nil) : aucune
+		local c = CreateFrame("Button", nil, p)
+		c:SetWidth(PSIZE)
+		c:SetHeight(PSIZE)
+		T.Backdrop(c, T.c.bg, T.c.border)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 4 + (i - 1) * (PSIZE + PGAP), -4)
+		c.bless = bless
+		if bless then
+			c.icon = c:CreateTexture(nil, "ARTWORK")
+			c.icon:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -2)
+			c.icon:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -2, 2)
+			c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		else
+			c.txt = T.Text(c, 13, T.c.text, "CENTER", true)
+			c.txt:SetPoint("CENTER", c, "CENTER", 0, 0)
+			c.txt:SetText("x")
+		end
+		c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		c:SetScript("OnClick", function()
+			if this.off then return end
+			local pick, b, ten = p.onPick, this.bless, arg1 == "RightButton"
+			p:Hide()
+			if pick then pick(b, (b and ten) and true or false) end
+		end)
+		c:SetScript("OnEnter", function()
+			GameTooltip:SetOwner(this, "ANCHOR_TOP")
+			GameTooltip:AddLine(this.bless and L("msg.pallypower.bless." .. this.bless) or L("msg.pallypower.pick.none"), 1, 1, 1, 1)
+			if this.off then GameTooltip:AddLine(L("msg.pallypower.pick.unknown"), 0.7, 0.7, 0.7, 1) end
+			GameTooltip:Show()
+		end)
+		c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		p.b[i] = c
+	end
+	p.hint = T.Text(p, 9, T.c.dim, "CENTER")
+	p.hint:SetPoint("BOTTOM", p, "BOTTOM", 0, 5)
+	p.hint:SetText(L("msg.pallypower.pick.hint"))
+	M.picker = p
+end
+
+-- anchor = bouton clique (un second clic dessus referme), knows(b) = ce paladin la connait, current = choix actuel,
+-- onPick(benediction ou nil, dix minutes)
+function M.PickerOpen(anchor, knows, current, onPick)
+	M.PickerBuild()
+	local p = M.picker
+	if p:IsShown() and p.anchor == anchor and p.cur == current then
+		p:Hide()
+		return
+	end
+	p.anchor, p.cur, p.onPick = anchor, current, onPick
 	local ar, ag, ab = T.Accent()
 	local bc = T.c.border
-	local x0 = 10 + 96
-	local n = 0
-	local idx
-	for idx = 1, getn(M.CORDER) do
-		local file = M.CORDER[idx]
-		if M.classes[file] then
-			n = n + 1
-			local x = x0 + (n - 1) * (CELL + GAP)
-			local c = mx.cols[n]
-			c.file = file
-			local tc = M.CCOORD[file]
-			if tc then c.icon:SetTexCoord(tc[1], tc[2], tc[3], tc[4]) end
-			c:ClearAllPoints()
-			c:SetPoint("TOPLEFT", f, "TOPLEFT", x, -34)
-			local cnt = 0
-			for i = 1, M.nrost do if M.roster[i].file == file then cnt = cnt + 1 end end
-			c.count:SetText(cnt)
-			c:Show()
-			local j
-			for j = 1, getn(M.BLESS) do
-				local cell = mx.rows[j].cells[n]
-				cell.file = file
-				cell:ClearAllPoints()
-				cell:SetPoint("TOPLEFT", f, "TOPLEFT", x, -(34 + CELL + 10 + (j - 1) * (CELL + GAP)))
-				local nm, have = M.ClassState(file, M.BLESS[j])
-				if nm > 0 and have == nm then
-					cell.icon:SetVertexColor(1, 1, 1, 1)  -- style:ok
-					cell:SetBackdropBorderColor(ar, ag, ab, 1)
-				elseif have > 0 then
-					cell.icon:SetVertexColor(0.8, 0.8, 0.8, 0.7)  -- style:ok
-					cell:SetBackdropBorderColor(ar, ag, ab, 0.5)
-				else
-					cell.icon:SetVertexColor(0.35, 0.35, 0.35, 0.45)  -- style:ok
-					cell:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4] or 1)
-				end
-				cell:Show()
-			end
+	for i = 1, getn(M.BLESS) + 1 do
+		local c = p.b[i]
+		if c.bless then
+			c.off = not knows(c.bless)
+			c.icon:SetTexture("Interface\\Icons\\" .. M.BICON[c.bless])
+			local v = c.off and 0.3 or 1
+			c.icon:SetVertexColor(v, v, v, 1)  -- style:ok
 		end
-	end
-	local i2
-	for i2 = n + 1, M.MAXCLASS do
-		mx.cols[i2].file = nil
-		mx.cols[i2]:Hide()
-		local j2
-		for j2 = 1, getn(M.BLESS) do
-			mx.rows[j2].cells[i2].file = nil
-			mx.rows[j2].cells[i2]:Hide()
-		end
-	end
-	local j3
-	for j3 = 1, getn(M.BLESS) do
-		local row = mx.rows[j3]
-		local y = -(34 + CELL + 10 + (j3 - 1) * (CELL + GAP))
-		row.head:ClearAllPoints()
-		row.head:SetPoint("TOPLEFT", f, "TOPLEFT", 10, y)
-		row.label:ClearAllPoints()
-		row.label:SetPoint("LEFT", row.head, "RIGHT", 6, 0)
-		if M.AllHave(M.BLESS[j3]) then
-			row.head.icon:SetVertexColor(1, 1, 1, 1)  -- style:ok
-			row.head:SetBackdropBorderColor(ar, ag, ab, 1)
+		if c.bless and c.bless == current then
+			c:SetBackdropBorderColor(ar, ag, ab, 1)
 		else
-			row.head.icon:SetVertexColor(0.8, 0.8, 0.8, 0.8)  -- style:ok
-			row.head:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4] or 1)
+			c:SetBackdropBorderColor(bc[1], bc[2], bc[3], bc[4] or 1)
 		end
 	end
+	p:ClearAllPoints()
+	p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+	p:Show()
 end
 
--- Bascule entre la vue compacte (par classe) et la vue detaillee (par joueur).
+-- Bascule entre la vue Paladins et la vue par joueur.
 function M.ApplyView()
 	local f = M.win
 	if not f then return end
+	M.PickerClose()
 	if C.Get("pallypower.team") then
 		M.TeamApply()
 		return
 	end
 	if M.twin then M.twin:Hide() end
 	f.bTeam.txt:SetText(L("msg.pallypower.b.team"))
-	local compact = M.Compact()
-	if compact then
-		local n = 0
-		for _ in pairs(M.classes) do n = n + 1 end
-		if n < 4 then n = 4 end
-		local W = 10 + 96 + n * (CELL + GAP) + 10
-		f:SetWidth(W)
-		f:SetHeight(34 + CELL + 10 + getn(M.BLESS) * (CELL + GAP) + 4 + 4 * 24 + 6)
-		local w3 = floor((W - 28) / 3)
-		local w2 = floor((W - 24) / 2)
-		M.Put(f.bRep, 10, 80, w2)
-		M.Put(f.bWis, 14 + w2, 80, w2)
-		M.Put(f.bTank, 10, 56, w2)
-		M.Put(f.bOne, 14 + w2, 56, w2)
-		M.Put(f.bAuto, 10, 32, w3)
-		M.Put(f.bDef, 14 + w3, 32, w3)
-		M.Put(f.bClear, 18 + 2 * w3, 32, w3)
-		M.Put(f.bView, 10, 8, w2)
-		M.Put(f.bCast, 14 + w2, 8, w2)
-		f.mx:Show()
-		for _, b in pairs(f.allB) do b:Hide() end
-		for i = 1, M.MAXCLASS do f.classB[i]:Hide() end
-		for i = 1, M.ROWS do f.rows[i]:Hide() end
-		f.bView.txt:SetText(L("msg.pallypower.viewdetail"))
-	else
-		f:SetWidth(M.WinW())
-		f:SetHeight(520)
-		M.Put(f.bDef, 10, 8, 80)
-		M.Put(f.bClear, 94, 8, 80)
-		M.Put(f.bAuto, 178, 8, 80)
-		M.Put(f.bView, M.WinW() - 10 - 110 - 6 - 96, 8, 96)
-		M.Put(f.bCast, M.WinW() - 10 - 110, 8, 110)
-		f.bTank:Hide()
-		f.bOne:Hide()
-		M.Put(f.bRep, 10, 36, 100)
-		M.Put(f.bWis, 114, 36, 100)
-		f.mx:Hide()
-		for _, b in pairs(f.allB) do b:Show() end
-		f.bView.txt:SetText(L("msg.pallypower.viewclass"))
-		M.PaintRows()
-	end
+	f:SetWidth(M.WinW())
+	f:SetHeight(520)
+	M.Put(f.bDef, 10, 8, 80)
+	M.Put(f.bClear, 94, 8, 80)
+	M.Put(f.bAuto, 178, 8, 80)
+	M.Put(f.bCast, M.WinW() - 10 - 110, 8, 110)
+	f.bTank:Hide()
+	f.bOne:Hide()
+	M.Put(f.bRep, 10, 36, 100)
+	M.Put(f.bWis, 114, 36, 100)
+	for _, b in pairs(f.allB) do b:Show() end
+	M.PaintRows()
 end
 
 -- Tout le monde dans la liste porte-t-il cette attribution ? (bouton d'en-tete : tout / personne)
@@ -1036,7 +1170,7 @@ end
 function M.PaintRows()
 	local f = M.win
 	if not f then return end
-	if M.Compact() or C.Get("pallypower.team") then return end
+	if C.Get("pallypower.team") then return end
 	-- hauteur ADAPTEE : la fenetre epouse le nombre de joueurs affiches (fini la moitie d ecran vide)
 	local vis = 0
 	for i2 = M.offset + 1, M.offset + M.view do
@@ -1053,7 +1187,7 @@ function M.PaintRows()
 			if cc then row.name:SetTextColor(cc.r, cc.g, cc.b) end
 			row._n = r.name
 			local fa = M.assign[r.name]
-			M.PaintFlag(row.bT, fa and fa.tank)
+			M.PaintFlag(row.bT, M.IsTank(r.name))
 			M.PaintFlag(row.bS, fa and fa.single)
 			row:Show()
 			for j = 1, getn(M.BLESS) do
@@ -1070,11 +1204,6 @@ end
 function M.PaintCells()
 	local f = M.win
 	if not f or not f:IsShown() then return end
-	if M.Compact() then
-		M.PaintMatrix()
-		M.PaintStatus()
-		return
-	end
 	local ar, ag, ab = T.Accent()
 	local bc = T.c.border
 	for i = 1, M.ROWS do
@@ -1117,7 +1246,7 @@ end
 function M.PaintClasses()
 	local f = M.win
 	if not f then return end
-	if M.Compact() or C.Get("pallypower.team") then return end
+	if C.Get("pallypower.team") then return end
 	local n = 0
 	for file in pairs(M.classes) do
 		n = n + 1
@@ -1166,6 +1295,7 @@ function M.Open()
 end
 
 function M.Close()
+	M.PickerClose()
 	if M.win then M.win:Hide() end
 end
 
@@ -1180,25 +1310,99 @@ M.TANKSET = { "kings", "might", "light", "sanctuary" }   -- (2026-11-19) Sanctua
 M.HYBRID = { PALADIN = true, SHAMAN = true, DRUID = true }
 
 -- Sorts connus du paladin (livre de sorts) : on n'attribue jamais une benediction qu'il ne possede pas.
+-- Icones des benedictions : { simple, superieure } (nom de texture sans le chemin)
+M.BOOKICON = {
+	kings = { "spell_magic_magearmor", "spell_magic_greaterblessingofkings" },
+	wisdom = { "spell_holy_sealofwisdom", "spell_holy_greaterblessingofwisdom" },
+	might = { "spell_holy_fistofjustice", "spell_holy_greaterblessingofkings" },
+	salvation = { "spell_holy_sealofsalvation", "spell_holy_greaterblessingofsalvation" },
+	light = { "spell_holy_prayerofhealing02", "spell_holy_greaterblessingoflight" },
+	sanctuary = { "spell_nature_lightningshield", "spell_holy_greaterblessingofsanctuary" },
+}
+
 function M.ScanKnown()
 	local gsn = getglobal("GetSpellName")
-	local known = {}
-	local any = false
+	local gst = getglobal("GetSpellTexture")
+	local known, byIcon = {}, {}
+	local any, word = false, nil
 	if type(gsn) == "function" then
 		for i = 1, 300 do
-			local nm = gsn(i, "spell")
+			local nm, rank = gsn(i, "spell")
 			if not nm then break end
 			any = true
-			known[fold(nm)] = true
+			local low = fold(nm)
+			known[low] = nm
+			if not word and type(rank) == "string" then
+				local _, _, w = string.find(rank, "^(%a+) %d")
+				if w == "Rank" or w == "Rang" then word = w end
+			end
+			-- le nom doit dire "benediction" / "blessing" : d'autres sorts partagent ces icones
+			if type(gst) == "function" and (string.find(low, "diction", 1, true) or string.find(low, "blessing", 1, true)) then
+				local tex = gst(i, "spell")
+				if type(tex) == "string" then
+					local _, _, file = string.find(slower(tex), "([^\\]+)$")
+					for b, icons in pairs(M.BOOKICON) do
+						if file == icons[1] then byIcon["s:" .. b] = nm end
+						if file == icons[2] then byIcon["g:" .. b] = nm end
+					end
+				end
+			end
 		end
 	end
 	M.known = any and known or nil
+	M.byIcon = any and byIcon or nil
+	M.rankWord = word
 end
 
 function M.Knows(b)
 	if not M.known then return true end
-	local nm = (GAMEFR and M.SPELLS_FR[b]) or M.SPELLS[b]
-	return M.known[fold(nm)] and true or false
+	local fr = M.SPELLS_FR[b]
+	if inBook(M.SPELLS[b], fr) then return true end
+	if inBook(M.GREATERPFX .. M.SPELLS[b], M.SPELLS_GFR[b]) then return true end
+	local icons = M.byIcon
+	return (icons and (icons["s:" .. b] or icons["g:" .. b])) and true or false
+end
+
+-- Vrai quand mon grimoire est lu et ne contient AUCUNE benediction (paladin de niveau 1 a 3).
+function M.KnowsNone()
+	if not M.known then return false end
+	for j = 1, getn(M.BLESS) do
+		if M.Knows(M.BLESS[j]) then return false end
+	end
+	return true
+end
+
+M.peerTanks = {}      -- [nom] = true : tank annonce par le chef avec l'addon PallyPower (messages TANK / CLTNK), pour la session
+-- Ma specialisation : paladin avec le plus de points dans Protection (onglet 2) = tank, sans avoir a se marquer a la main.
+-- Relu au plus toutes les 3 s (IsTank est appele pour chaque ligne du raid).
+M.specTank, M.specAt = false, -100
+function M.SpecTank()
+	local now = GetTime()
+	if now - M.specAt < 3 then return M.specTank end
+	M.specAt = now
+	M.specTank = false
+	local _, class = UnitClass("player")
+	local gtt = getglobal("GetTalentTabInfo")
+	if class == "PALADIN" and type(gtt) == "function" then
+		local ok, a, b, c = pcall(function()
+			local _, _, p1 = gtt(1)
+			local _, _, p2 = gtt(2)
+			local _, _, p3 = gtt(3)
+			return p1, p2, p3
+		end)
+		if ok and type(a) == "number" and type(b) == "number" and type(c) == "number" then
+			M.specTank = (b > 0 and b >= a and b >= c) and true or false
+		end
+	end
+	return M.specTank
+end
+
+function M.IsTank(name)
+	local a = M.assign and M.assign[name]
+	if (a and a.tank) or M.peerTanks[name] then return true end
+	-- mon propre rang : tank d'apres ma specialisation, sauf si je l'ai retire a la main (a.nospec)
+	if name == UnitName("player") and not (a and a.nospec) and M.SpecTank() then return true end
+	return false
 end
 
 function M.SetFlag(name, flag, want)
@@ -1211,79 +1415,511 @@ function M.SetFlag(name, flag, want)
 	return want
 end
 
--- Jeu de benedictions conseille pour un joueur de la liste (selon sa classe, sa jauge de ressource et le drapeau tank).
-function M.AutoSet(r)
-	local a = M.assign and M.assign[r.name]
+-- ---------------------------------------------------------------- repartition (bouton Auto et Auto equipe)
+-- Regle du joueur (2026-11-25) : Salut, puis Sagesse / Puissance, puis Rois, puis Lumiere. Un paladin ne maintient qu'UNE benediction
+-- par cible. Chaque paladin garde la meme benediction superieure sur toutes les classes ; les joueurs a qui elle ne convient pas
+-- (tank, hybride) recoivent de CE paladin une benediction de 10 min a la place. Jamais de Salut a un tank (sauf paladin tank).
+M.PLANSLOTS = { "salv", "mw", "kings", "light", "sanct" }
+M.SLOTBLESS = { salv = "salvation", kings = "kings", light = "light", sanct = "sanctuary" }
+M.MELEE = { WARRIOR = true, ROGUE = true, HUNTER = true }
+
+function M.SlotBless(slot, file)
+	if slot == "mw" then
+		if M.MELEE[file] then return "might" end
+		return "wisdom"
+	end
+	return M.SLOTBLESS[slot]
+end
+
+-- Ce que ce joueur doit recevoir, du plus important au moins important (un par paladin present).
+function M.WishList(r)
 	local file = r.file
-	local set
-	local melee = false
-	if a and a.tank then
-		set = M.TANKSET
-		melee = true
+	local w
+	if M.IsTank(r.name) then
+		w = { "kings", "might", "light", "sanctuary", "wisdom" }
+		if file == "PALADIN" then tinsert(w, 1, "sanctuary") end       -- paladin tank : Sanctuaire d'abord (10 min, de mes propres mains), jamais la Salut
 	elseif file == "WARRIOR" or file == "ROGUE" then
-		set = { "kings", "might" }
-		melee = true
-	elseif file == "HUNTER" then
-		set = { "kings", "might", "wisdom" }
-		melee = true
+		w = { "salvation", "might", "kings", "light", "sanctuary" }
 	elseif file == "MAGE" or file == "WARLOCK" or file == "PRIEST" then
-		set = { "kings", "wisdom" }
+		w = { "salvation", "wisdom", "kings", "light", "sanctuary" }
+	elseif file == "HUNTER" then
+		w = { "salvation", "might", "kings", "wisdom", "light", "sanctuary" }
 	else
-		-- druide / chaman / paladin : rage ou energie = au corps a corps (puissance), mana = soutien (sagesse)
+		-- druide / chaman / paladin : rage ou energie = corps a corps (puissance d'abord), mana = sagesse d'abord
 		local pt = 0
 		local upt = getglobal("UnitPowerType")
 		if type(upt) == "function" then pt = upt(r.unit) or 0 end
 		if pt == 1 or pt == 3 then
-			set = { "kings", "might" }
-			melee = true
+			w = { "salvation", "might", "kings", "wisdom", "light", "sanctuary" }
+		elseif file == "PALADIN" then
+			w = { "salvation", "wisdom", "kings", "light", "might", "sanctuary" }
 		else
-			set = { "kings", "wisdom" }
+			w = { "salvation", "wisdom", "kings", "might", "light", "sanctuary" }
 		end
 	end
-	local out = {}
-	for i = 1, getn(set) do
-		if M.Knows(set[i]) then tinsert(out, set[i]) end
+	if not C.Get("pallypower.autosalv") then
+		for i = getn(w), 1, -1 do
+			if w[i] == "salvation" then table.remove(w, i) end
+		end
 	end
-	if C.Get("pallypower.autosalv") and not (a and a.tank) and M.Knows("salvation") then tinsert(out, "salvation") end
+	return w
+end
+
+local function slotKnown(name, slot)
+	if slot == "mw" then return M.TeamKnows(name, "might") or M.TeamKnows(name, "wisdom") end
+	return M.TeamKnows(name, M.SLOTBLESS[slot])
+end
+
+local function slotOf(b)
+	if b == "might" or b == "wisdom" then return "mw" end
+	for slot, bb in pairs(M.SLOTBLESS) do
+		if bb == b then return slot end
+	end
+	return nil
+end
+
+-- Priorite par paladin (/sui pp prefer Nom benediction), gardee d'un raid a l'autre.
+function M.Prefs()
+	local t = C.GetGlobal("pallypower.prefer")
+	if type(t) ~= "table" then
+		t = {}
+		C.SetGlobal("pallypower.prefer", t)
+	end
+	return t
+end
+
+M.PREFWORD = { salut = "salvation", salvation = "salvation", salva = "salvation", lumiere = "light", light = "light",
+	rois = "kings", kings = "kings", sagesse = "wisdom", wisdom = "wisdom", puissance = "might", might = "might",
+	sanctuaire = "sanctuary", sanctuary = "sanctuary" }
+
+-- Place imposee : la priorite reglee, sinon un paladin tank donne la Salut.
+function M.PrefSlot(name)
+	local b = M.Prefs()[name]
+	if b then return slotOf(b) end
+	if M.IsTank(name) then return "salv" end
+	return nil
+end
+
+function M.SetPref(name, word)
+	if not name or name == EMPTY then
+		local any = false
+		for n, b in pairs(M.Prefs()) do
+			any = true
+			SUI.Print(L("msg.pallypower.pref.set", n, L("msg.pallypower.bless." .. b)))
+		end
+		if not any then SUI.Print(L("msg.pallypower.pref.usage")) end
+		return
+	end
+	name = string.upper(string.sub(name, 1, 1)) .. string.lower(string.sub(name, 2))
+	word = string.lower(word or EMPTY)
+	if word == "none" or word == "aucune" then
+		M.Prefs()[name] = nil
+		SUI.Print(L("msg.pallypower.pref.none", name))
+		return
+	end
+	local b = M.PREFWORD[word]
+	if not b then
+		SUI.Print(L("msg.pallypower.pref.usage"))
+		return
+	end
+	M.Prefs()[name] = b
+	SUI.Print(L("msg.pallypower.pref.set", name, L("msg.pallypower.bless." .. b)))
+end
+
+-- Points dans le talent "Improved Blessings" (Sagesse / Puissance) : le mien est lu dans l'arbre (3, 1), celui des autres dans leur SELF.
+M.peerTalent = {}      -- [nom] = points
+function M.BlessTalent(name)
+	if name ~= UnitName("player") then return M.peerTalent[name] or 0 end
+	local gti = getglobal("GetTalentInfo")
+	if type(gti) ~= "function" then return 0 end
+	local ok, _, _, _, _, rank = pcall(gti, 3, 1)
+	if ok and type(rank) == "number" then return rank end
+	return 0
+end
+
+-- Qui prend Sagesse / Puissance grace a son talent : le plus de points, sans priver le raid d'une benediction que lui seul connait.
+local function talentPick(free, want, chosen)
+	local best, score
+	for k = 1, getn(free) do
+		local p = free[k]
+		local pts = M.BlessTalent(p)
+		if not chosen[p] and pts > 0 and slotKnown(p, "mw") then
+			local alone = false
+			for i = 1, getn(want) do
+				local s = want[i]
+				if s ~= "mw" and slotKnown(p, s) then
+					local other = false
+					for j = 1, getn(free) do
+						if free[j] ~= p and slotKnown(free[j], s) then other = true end
+					end
+					if not other then alone = true end
+				end
+			end
+			local n = pts * 100 - k
+			if not alone and (not score or n > score) then best, score = p, n end
+		end
+	end
+	return best
+end
+
+-- Benediction que donne deja ce paladin (pour qu'il la garde).
+local function heldSlot(name)
+	for i = 1, getn(M.CORDER) do
+		local file = M.CORDER[i]
+		if M.classes[file] then
+			local b
+			if name == UnitName("player") then
+				b = M.MyClassBless(file)
+			else
+				local bid = M.peers[name] and M.peers[name][M.SYNC_CLS[file] or -1]
+				for bb, id in pairs(M.SYNC_BID) do
+					if id == bid then b = bb end
+				end
+			end
+			if b then return slotOf(b) end
+		end
+	end
+	return nil
+end
+
+-- Un paladin hors de la repartition donne-t-il deja quelque chose ? (benedictions annoncees : classe + exceptions)
+local function fixedList(free)
+	local isFree, out = {}, {}
+	for i = 1, getn(free) do isFree[free[i]] = true end
+	if C.Get("pallypower.autosplit") == false then return out end
+	for name, p in pairs(M.peers) do
+		if not isFree[name] then
+			local any = false
+			for id = 0, 9 do
+				if p[id] and p[id] >= 0 then any = true end
+			end
+			if any then tinsert(out, name) end
+		end
+	end
 	return out
 end
 
-function M.AutoOne(r)
-	local a = asg(r.name)
-	for j = 1, getn(M.BLESS) do a[M.BLESS[j]] = nil end
-	a.sg = nil
-	-- LOGIQUE SIMPLE : ce qui fait partie du jeu par defaut de la classe (CLASSDEF) = benediction superieure de 30 min (une pose couvre toute
-	-- la classe) ; ce qui s'en ecarte (tank, corps a corps d'une classe de soutien...) = 10 min sur CE joueur seulement, case marquee "10 min".
-	local def = M.CLASSDEF[r.file] or {}
-	local set = M.AutoSet(r)
-	for i = 1, getn(set) do
-		local b = set[i]
-		if not M.PeerCovers(r.file, b) then
-			a[b] = true
-			if not def[b] then
-				if not a.sg then a.sg = {} end
-				a.sg[b] = true
+local function fixedCover(fixed, r)
+	local covered = {}
+	local cid = M.SYNC_CLS[r.file]
+	for i = 1, getn(fixed) do
+		local bid = M.peerNormal[fixed[i]] and M.peerNormal[fixed[i]][r.name]
+		if not bid then bid = cid and M.peers[fixed[i]][cid] end
+		for b, id in pairs(M.SYNC_BID) do
+			if id == bid then covered[b] = true end
+		end
+	end
+	return covered
+end
+
+-- Quel paladin tient quelle benediction superieure : priorites reglees, puis Sagesse / Puissance au talent, puis les plus rares d'abord ;
+-- chacun garde la sienne, et la Salut va de preference aux autres paladins que moi.
+local function pickSlots(free, fixed)
+	local taken = {}
+	for i = 1, getn(fixed) do
+		local p = M.peers[fixed[i]]
+		for b, id in pairs(M.SYNC_BID) do
+			for cid = 0, 9 do
+				if p[cid] == id then taken[slotOf(b) or "?"] = true end
 			end
 		end
 	end
-	-- PRIORITE PALATANK sur la Salut (2026-11-19) : un paladin avec le drapeau tank recoit la Salut
-	-- (il s'en sert pour son swap OctoManaSwap) EN PLUS de son set tank (Sanctuary incluse depuis le TANKSET).
-	-- Les autres tanks gardent Sanctuary sans Salut (la Salut sur un vrai tank = perte de menace).
-	if r.file == "PALADIN" and a.tank and C.Get("pallypower.autosalv") and M.Knows("salvation") then
-		a.salvation = true
-		if not a.sg then a.sg = {} end
-		a.sg.salvation = true
+	local order = {}
+	for i = 1, getn(M.PLANSLOTS) do
+		local s = M.PLANSLOTS[i]
+		if not taken[s] and (s ~= "salv" or C.Get("pallypower.autosalv")) then tinsert(order, s) end
 	end
-	if C.Get("pallypower.autosingle") and (a.tank or M.HYBRID[r.file]) then a.single = true end
+	local want, cap = {}, {}
+	for i = 1, getn(order) do
+		local s = order[i]
+		cap[s] = 0
+		for k = 1, getn(free) do
+			if slotKnown(free[k], s) then cap[s] = cap[s] + 1 end
+		end
+		if cap[s] > 0 and getn(want) < getn(free) then tinsert(want, s) end
+	end
+	local chosen, used = {}, {}
+	local held = {}
+	for k = 1, getn(free) do held[free[k]] = heldSlot(free[k]) end
+	-- d'abord les places imposees (priorite reglee, paladin tank)
+	local open = {}
+	for i = 1, getn(order) do open[order[i]] = true end
+	for k = 1, getn(free) do
+		local p = free[k]
+		local s = M.PrefSlot(p)
+		if s and open[s] and not used[s] and slotKnown(p, s) then
+			local listed = false
+			for i = 1, getn(want) do
+				if want[i] == s then listed = true end
+			end
+			if not listed then
+				for i = getn(want), 1, -1 do
+					if not used[want[i]] then want[i] = s break end
+				end
+			end
+			chosen[p] = s
+			used[s] = true
+		end
+	end
+	local function place(s)
+		local best, score
+		for k = 1, getn(free) do
+			local p = free[k]
+			if not chosen[p] and slotKnown(p, s) then
+				local n = 100 - k
+				local mySalv = s == "salv" and p == UnitName("player")      -- je passe en dernier pour la Salut
+				if held[p] == s and not mySalv then n = n + 10000 end
+				if mySalv then n = n - 1000 end
+				for i = 1, getn(want) do
+					if want[i] ~= s and slotKnown(p, want[i]) then n = n - 100 end
+				end
+				if not score or n > score then best, score = p, n end
+			end
+		end
+		if best then chosen[best] = s used[s] = true end
+	end
+	for i = 1, getn(want) do
+		if want[i] == "mw" and not used.mw then
+			local p = talentPick(free, want, chosen)
+			if p then chosen[p] = "mw" used.mw = true end
+		end
+	end
+	local byCap = {}
+	for i = 1, getn(want) do
+		local at = 1
+		while byCap[at] and cap[byCap[at]] <= cap[want[i]] do at = at + 1 end
+		tinsert(byCap, at, want[i])
+	end
+	for i = 1, getn(byCap) do
+		if not used[byCap[i]] then place(byCap[i]) end
+	end
+	for i = 1, getn(order) do
+		if not used[order[i]] then place(order[i]) end
+	end
+	return chosen
+end
+
+-- free = paladins dont on decide la benediction. Retour : { greater = [paladin][classe], give = [joueur][paladin] }
+function M.Plan(free)
+	local fixed = fixedList(free)
+	local chosen = pickSlots(free, fixed)
+	local total = getn(free) + getn(fixed)
+	local plan = { greater = {}, give = {}, free = free }
+	local seq = {}                 -- paladins dans l'ordre d'importance de leur benediction
+	for i = 1, getn(M.PLANSLOTS) do
+		for k = 1, getn(free) do
+			if chosen[free[k]] == M.PLANSLOTS[i] then tinsert(seq, free[k]) end
+		end
+	end
+	for k = 1, getn(free) do
+		if not chosen[free[k]] then tinsert(seq, free[k]) end
+		plan.greater[free[k]] = {}
+	end
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		local wish = M.WishList(r)
+		local target = {}
+		for k = 1, mmin(total, getn(wish)) do target[wish[k]] = true end
+		local covered = fixedCover(fixed, r)
+		local give = {}
+		for k = 1, getn(seq) do
+			local p = seq[k]
+			if chosen[p] then
+				local g = M.SlotBless(chosen[p], r.file)
+				if target[g] and not covered[g] and M.TeamKnows(p, g) then
+					give[p] = g
+					covered[g] = true
+				end
+			end
+		end
+		for k = 1, getn(seq) do
+			local p = seq[k]
+			if not give[p] then
+				for j = 1, getn(wish) do
+					if not covered[wish[j]] and M.TeamKnows(p, wish[j]) then
+						give[p] = wish[j]
+						covered[wish[j]] = true
+						break
+					end
+				end
+			end
+		end
+		plan.give[r.name] = give
+	end
+	-- benediction superieure de chaque paladin sur chaque classe : la plus demandee, celle de son role en cas d'egalite
+	for k = 1, getn(free) do
+		local p = free[k]
+		for c = 1, getn(M.CORDER) do
+			local file = M.CORDER[c]
+			if M.classes[file] then
+				local count = {}
+				for i = 1, M.nrost do
+					local r = M.roster[i]
+					local g = r.file == file and plan.give[r.name][p]
+					if g then count[g] = (count[g] or 0) + 1 end
+				end
+				local own = chosen[p] and M.SlotBless(chosen[p], file)
+				local best, n = nil, 0
+				if own and count[own] then best, n = own, count[own] end
+				for j = 1, getn(M.BLESS) do
+					local b = M.BLESS[j]
+					if count[b] and count[b] > n then best, n = b, count[b] end
+				end
+				plan.greater[p][file] = best
+			end
+		end
+	end
+	return plan
+end
+
+-- Ecrit MA part du plan dans la grille (only = un seul joueur).
+function M.ApplyPlanSelf(plan, only)
+	local me = UnitName("player")
+	local mine = plan.greater[me]
+	if not mine then return end
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		if not only or r.name == only then
+			local a = asg(r.name)
+			for j = 1, getn(M.BLESS) do a[M.BLESS[j]] = nil end
+			a.sg, a.single = nil, nil
+			local g = plan.give[r.name][me]
+			if g then
+				a[g] = true
+				if g ~= mine[r.file] then a.sg = { [g] = true } end
+				if C.Get("pallypower.autosingle") and (M.IsTank(r.name) or M.HYBRID[r.file]) then a.single = true end
+			end
+		end
+	end
+	if not only then
+		for file in pairs(M.classes) do M.MirrorToPallyPower(file, mine[file]) end
+	end
+end
+
+function M.AutoOne(r)
+	if M.nrost == 0 then M.ScanRoster() end
+	M.ApplyPlanSelf(M.Plan({ (UnitName("player")) }), r.name)
 end
 
 function M.AutoAssign()
 	if M.nrost == 0 then M.ScanRoster() end
-	for i = 1, M.nrost do M.AutoOne(M.roster[i]) end
+	M.ApplyPlanSelf(M.Plan({ (UnitName("player")) }))
 	saveAssign()
 	M.PaintCells()
 	M.PaintRows()
+	if M.TeamPaint then M.TeamPaint() end
 	SUI.Print(L("msg.pallypower.autodone", M.nrost))
+end
+
+-- La grande benediction qu'un autre joueur de la meme classe a deja dans la grille (le choix fait a la main passe avant le plan).
+function M.MateBless(r)
+	if M.IsTank(r.name) then return end
+	for i = 1, M.nrost do
+		local o = M.roster[i]
+		if o.name ~= r.name and o.file == r.file and not o.unk and not M.IsTank(o.name) then
+			local a = M.assign[o.name]
+			if a then
+				for j = 1, getn(M.BLESS) do
+					local b = M.BLESS[j]
+					if a[b] and not M.IsSingle(a, b) then return b end
+				end
+			end
+		end
+	end
+end
+
+-- Un tank marque quand il etait seul de sa classe garde une superieure (30 min, toute la classe). Des qu'un autre de la classe a une
+-- benediction differente, celle du tank passe en 10 min (meme benediction), sinon l'une ecraserait l'autre.
+function M.TankToSingle(file)
+	local done = false
+	for i = 1, M.nrost do
+		local t = M.roster[i]
+		local ta = t.file == file and M.IsTank(t.name) and M.assign[t.name]
+		if ta then
+			for j = 1, getn(M.BLESS) do
+				local b = M.BLESS[j]
+				if ta[b] and not M.IsSingle(ta, b) then
+					local clash = false
+					for k = 1, M.nrost do
+						local o = M.roster[k]
+						local oa = k ~= i and o.file == file and M.assign[o.name]
+						if oa and not oa[b] then
+							for n = 1, getn(M.BLESS) do
+								if oa[M.BLESS[n]] then clash = true end
+							end
+						end
+					end
+					if clash then
+						ta.sg = ta.sg or {}
+						ta.sg[b] = true
+						done = true
+						SUI.Print(L("msg.pallypower.tank10", t.name, L("msg.pallypower.bless." .. b)))
+					end
+				end
+			end
+		end
+	end
+	return done
+end
+
+-- Nouveaux arrivants (option pallypower.autonew) : chacun recoit sa benediction dans la grille. Seuls les joueurs arrives depuis la
+-- derniere lecture et SANS aucune benediction sont servis : les reglages existants ne bougent pas. La premiere lecture ne fait que noter.
+function M.AutoNew()
+	local first = M.seen == nil
+	local old = M.seen or {}
+	local solo = (M.seenN or 0) <= 1
+	local me = UnitName("player")
+	local unknown = getglobal("UNKNOWNOBJECT")
+	local now, new, n = {}, {}, 0
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		if not r.unk and r.name ~= EMPTY and r.name ~= unknown then
+			now[r.name] = true
+			n = n + 1
+			-- moi-meme : servi quand le groupe se forme
+			if not old[r.name] or (solo and r.name == me and M.nrost > 1) then tinsert(new, r) end
+		end
+	end
+	M.seen, M.seenN = now, n
+	if first or M.nrost < 2 or not C.Get("pallypower.autonew") then return end
+	local _, class = UnitClass("player")
+	if class ~= "PALADIN" then return end
+	local done = false
+	for i = 1, getn(new) do
+		local r = new[i]
+		local a = M.assign[r.name]
+		local has = false
+		for j = 1, getn(M.BLESS) do
+			if a and a[M.BLESS[j]] then has = true end
+		end
+		if not has then
+			local b = M.MateBless(r)
+			if b and M.Knows(b) then
+				a = asg(r.name)
+				a.sg, a.single = nil, nil
+				a[b] = true
+			else
+				M.AutoOne(r)
+				a = M.assign[r.name]
+			end
+			for j = 1, getn(M.BLESS) do
+				local k = M.BLESS[j]
+				if a and a[k] then
+					done = true
+					SUI.Print(L("msg.pallypower.joined", r.name, L("msg.pallypower.bless." .. k)))
+				end
+			end
+		end
+	end
+	for i = 1, getn(new) do
+		if M.TankToSingle(new[i].file) then done = true end
+	end
+	if done then
+		saveAssign()
+		M.PaintCells()
+		M.PaintRows()
+		if M.TeamPaint then M.TeamPaint() end
+	end
 end
 
 function M.ToggleFlag(n, flag)
@@ -1296,7 +1932,16 @@ function M.ToggleFlag(n, flag)
 		SUI.Print(L("msg.pallypower.notinraid", n))
 		return nil
 	end
-	local want = M.SetFlag(n, flag)
+	local want
+	if flag == "tank" then
+		want = not M.IsTank(n)
+		M.SetFlag(n, flag, want)
+		if not want then M.peerTanks[n] = nil end
+		if n == UnitName("player") then asg(n).nospec = (not want) and true or nil end      -- retire a la main : la specialisation ne le remet pas
+		M.ShareTank(n, want)
+	else
+		want = M.SetFlag(n, flag)
+	end
 	if flag == "tank" and want then
 		M.AutoOne(rr)
 		saveAssign()
@@ -1531,18 +2176,17 @@ end
 function M.SyncSelfText()
 	local s = "SELF "
 	local order = { "wisdom", "might", "salvation", "light", "kings", "sanctuary" }      -- ids PLPWR 0 a 5
+	local pts = math.min(9, M.BlessTalent(UnitName("player")))
 	for i = 1, 6 do
-		s = s .. (M.Knows(order[i]) and "10" or "nn")
+		s = s .. (M.Knows(order[i]) and ("1" .. (i <= 2 and pts or 0)) or "nn")
 	end
 	s = s .. "@"
 	for id = 0, 9 do
 		local ch = "n"
 		for file, cid in pairs(M.SYNC_CLS) do
 			if cid == id then
-				for j = 1, getn(M.BLESS) do
-					local n, have = M.ClassState(file, M.BLESS[j])
-					if n > 0 and have == n then ch = tostring(M.SYNC_BID[M.BLESS[j]]) break end
-				end
+				local b = M.MyClassBless(file) or M.OrigBless(UnitName("player"), file)
+				if b then ch = tostring(M.SYNC_BID[b]) end
 			end
 		end
 		s = s .. ch
@@ -1555,7 +2199,65 @@ function M.SyncSend()
 	if M.demo or C.Get("pallypower.sync") == false then return false end
 	local _, cls = UnitClass("player")
 	if cls ~= "PALADIN" then return false end
-	return syncSend(M.SyncSelfText())
+	local ok = syncSend(M.SyncSelfText())
+	M.SyncNormal()
+	return ok
+end
+
+-- Mes exceptions de 10 min (message NASSIGN de PallyPowerTW) ; -1 retire celles que je n'ai plus.
+M.sentNormal = {}
+function M.SyncNormal()
+	local me = UnitName("player")
+	local now = {}
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		local a = M.assign and M.assign[r.name]
+		local cid = M.SYNC_CLS[r.file]
+		if a and cid then
+			local main = M.MyClassBless(r.file)
+			for j = 1, getn(M.BLESS) do
+				local b = M.BLESS[j]
+				if b ~= main and M.IsSingle(a, b) then
+					now[r.name] = cid
+					syncSend("NASSIGN " .. me .. " " .. cid .. " " .. r.name .. " " .. M.SYNC_BID[b])
+					break
+				end
+			end
+		end
+	end
+	for name, cid in pairs(M.sentNormal) do
+		if not now[name] then syncSend("NASSIGN " .. me .. " " .. cid .. " " .. name .. " -1") end
+	end
+	M.sentNormal = now
+end
+
+-- Le chef me donne une exception pour un joueur (bid -1 = retour a la benediction de sa classe).
+function M.OnNormalForMe(sender, name, bid)
+	if not M.CanRemote(sender) then return end
+	local file
+	for i = 1, M.nrost do
+		if M.roster[i].name == name then file = M.roster[i].file end
+	end
+	if not file then return end
+	local main = M.MyClassBless(file)
+	local b = main
+	if bid >= 0 then
+		b = nil
+		for bb, id in pairs(M.SYNC_BID) do
+			if id == bid then b = bb end
+		end
+		if not b or not M.Knows(b) then return end
+	end
+	local a = asg(name)
+	for j = 1, getn(M.BLESS) do a[M.BLESS[j]] = nil end
+	a.sg, a.single = nil, nil
+	if b then
+		a[b] = true
+		if bid >= 0 and b ~= main then a.sg = { [b] = true } end
+	end
+	saveAssign()
+	M.PaintCells()
+	M.PaintRows()
 end
 
 -- Envoi differe (regroupe plusieurs clics en un seul message).
@@ -1595,7 +2297,7 @@ function M.PeerText(name)
 	local p = M.peers[name]
 	if not p then return nil end
 	local by = {}
-	for id = 0, 9 do
+	for id = 0, 8 do
 		local bid = p[id]
 		if bid and bid >= 0 then
 			if not by[bid] then by[bid] = {} end
@@ -1619,6 +2321,43 @@ function M.PeerLines()
 	end
 	table.sort(out)
 	return out
+end
+
+M.peerNormal = {}     -- [paladin] = { [joueur] = id benediction } : ses exceptions de 10 min
+M.peerFree = {}       -- [nom] = true : ce paladin accepte les ordres de tout le monde (FREEASSIGN YES)
+
+-- Chef ou assistant du raid, chef du groupe : seuls leurs ordres sont suivis par les autres paladins.
+function M.IsLead(name)
+	local nr = GetNumRaidMembers and GetNumRaidMembers() or 0
+	if nr > 0 then
+		for i = 1, nr do
+			local n, rank = GetRaidRosterInfo(i)
+			if n == name then return (rank or 0) >= 1 end
+		end
+		return false
+	end
+	if name == UnitName("player") then
+		local ipl = getglobal("IsPartyLeader")
+		return (ipl and ipl()) and true or false
+	end
+	local np = GetNumPartyMembers and GetNumPartyMembers() or 0
+	for i = 1, np do
+		if UnitName("party" .. i) == name then
+			return (UnitIsPartyLeader and UnitIsPartyLeader("party" .. i)) and true or false
+		end
+	end
+	return false
+end
+
+-- Puis-je regler ce paladin ? (sinon son addon refuserait l'ordre en silence et ma vue mentirait)
+function M.CanOrder(name)
+	if M.demo or name == UnitName("player") or not syncChan() then return true end
+	return (M.peerFree[name] or M.IsLead(UnitName("player"))) and true or false
+end
+
+function M.ShareTank(name, on)
+	if M.demo or C.Get("pallypower.sync") == false or not M.IsLead(UnitName("player")) then return false end
+	return syncSend((on and "TANK " or "CLTNK ") .. name)
 end
 
 function M.OnAddon(ev, a1, a2, a3, a4)
@@ -1649,6 +2388,8 @@ function M.OnAddon(ev, a1, a2, a3, a4)
 				if pr ~= "" and pr ~= "nn" then k[i] = true end
 			end
 			M.peerKnown[sender] = k
+			-- caractere apres le rang = points de talent (Sagesse = 2e, Puissance = 4e)
+			M.peerTalent[sender] = math.max(tonumber(strsub(kn, 2, 2)) or 0, tonumber(strsub(kn, 4, 4)) or 0)
 		end
 		changed = true
 	elseif strsub(a2, 1, 7) == "ASSIGN " then
@@ -1661,7 +2402,40 @@ function M.OnAddon(ev, a1, a2, a3, a4)
 		elseif name == UnitName("player") and class and skill then
 			M.TeamOnAssign(sender, tonumber(class), tonumber(skill))
 		end
+	elseif strsub(a2, 1, 8) == "MASSIGN " then
+		-- une seule benediction pour toutes les classes (Maj + clic dans l'addon PallyPower)
+		local _, _, name, skill = string.find(a2, "^MASSIGN (%S+) (%S+)")
+		skill = tonumber(skill)
+		if name == sender and skill then
+			local p = M.peers[sender] or {}
+			for id = 0, 9 do p[id] = skill end
+			M.peers[sender] = p
+			changed = true
+		elseif name == UnitName("player") and skill then
+			for id = 0, 8 do M.TeamOnAssign(sender, id, skill, true) end
+		end
+	elseif strsub(a2, 1, 8) == "NASSIGN " then
+		local _, _, pal, _, name, bid = string.find(a2, "^NASSIGN (%S+) (%S+) (%S+) (%S+)")
+		bid = tonumber(bid)
+		if pal == sender and bid then
+			local t = M.peerNormal[sender] or {}
+			if bid >= 0 then t[name] = bid else t[name] = nil end
+			M.peerNormal[sender] = t
+		elseif pal == UnitName("player") and bid then
+			M.OnNormalForMe(sender, name, bid)
+		end
+	elseif a2 == "FREEASSIGN YES" then
+		M.peerFree[sender] = true
+	elseif a2 == "FREEASSIGN NO" then
+		M.peerFree[sender] = nil
+	elseif strsub(a2, 1, 5) == "TANK " or strsub(a2, 1, 6) == "CLTNK " then
+		local _, _, word, name = string.find(a2, "^(%u+) (%S+)")
+		if name and M.IsLead(sender) then
+			if word == "TANK" then M.peerTanks[name] = true else M.peerTanks[name] = nil end
+			if M.win and M.win:IsShown() and M.PaintRows then M.PaintRows() end
+		end
 	elseif a2 == "CLEAR" then
+		M.peerNormal[sender] = nil
 		if M.peers[sender] then M.peers[sender] = nil changed = true end
 	end
 	if changed then
@@ -1711,6 +2485,24 @@ end
 
 -- Benediction que JE donne a une classe (premiere complete) et son mode.
 function M.MyClassBless(file)
+	local count = {}
+	for i = 1, M.nrost do
+		local r = M.roster[i]
+		local a = r.file == file and M.assign and M.assign[r.name]
+		if a then
+			for j = 1, getn(M.BLESS) do
+				local b = M.BLESS[j]
+				if a[b] and not M.IsSingle(a, b) then count[b] = (count[b] or 0) + 1 end
+			end
+		end
+	end
+	local best, most = nil, 0
+	for j = 1, getn(M.BLESS) do
+		local b = M.BLESS[j]
+		if count[b] and count[b] > most then best, most = b, count[b] end
+	end
+	if best then return best end
+	-- classe entierement en 10 min : la benediction que tout le monde a
 	for j = 1, getn(M.BLESS) do
 		local n, have = M.ClassState(file, M.BLESS[j])
 		if n > 0 and have == n then return M.BLESS[j] end
@@ -1785,13 +2577,14 @@ function M.CanRemote(sender)
 	return false
 end
 
-function M.TeamOnAssign(sender, cid, bid)
+function M.TeamOnAssign(sender, cid, bid, quiet)
 	if not cid or not bid or not M.CanRemote(sender) then return end
 	local file = fileOfCid(cid)
 	if not file then return end
 	local b = (bid >= 0) and bessOfBid(bid) or nil
-	if b and not M.Knows(b) then return end
+	if b and not M.Knows(b) and not M.KnowsNone() then return end
 	M.ApplyClassAssign(file, b, false)
+	if quiet and not M.classes[file] then return end      -- MASSIGN : un message par classe presente seulement
 	SUI.Print(L("msg.pallypower.team.recv", sender, className(file), b and L("msg.pallypower.bless." .. b) or L("msg.pallypower.team.tip.none")))
 end
 
@@ -1815,10 +2608,21 @@ function M.TeamPaladins()
 	return out
 end
 
+-- Cet autre paladin a-t-il annonce qu'il ne connait aucune benediction ?
+function M.PeerKnowsNone(name)
+	local k = M.peerKnown[name]
+	if not k then return false end
+	for i = 0, 5 do
+		if k[i] then return false end
+	end
+	return true
+end
+
 function M.TeamKnows(name, b)
 	if name == UnitName("player") then return M.Knows(b) end
 	local k = M.peerKnown[name]
 	if not k then return true end
+	if M.testTeam and M.PeerKnowsNone(name) then return true end      -- /sui pp essai : comptes comme sachant tout
 	return k[M.SYNC_BID[b]] and true or false
 end
 
@@ -1863,6 +2667,10 @@ function M.TeamSet(name, file, b, single)
 	end
 	local cid = M.SYNC_CLS[file]
 	if not cid then return end
+	if not M.CanOrder(name) then
+		SUI.Print(L("msg.pallypower.team.nolead", name))
+		return
+	end
 	local bid = b and M.SYNC_BID[b] or -1
 	syncSend("ASSIGN " .. name .. " " .. cid .. " " .. bid)
 	shkSend("S10 " .. name .. " " .. cid .. " " .. ((b and single) and 1 or 0))
@@ -1874,106 +2682,55 @@ function M.TeamSet(name, file, b, single)
 	M.peerSingle[name] = ps
 end
 
-function M.TeamCycle(name, file)
-	local opts = {}
-	for j = 1, getn(M.BLESS) do
-		if M.TeamKnows(name, M.BLESS[j]) then tinsert(opts, M.BLESS[j]) end
-	end
-	local cur = M.TeamGet(name, file)
-	local idx = 0
-	for i = 1, getn(opts) do
-		if opts[i] == cur then idx = i end
-	end
-	local nxt = opts[idx + 1]
-	M.TeamSet(name, file, nxt, M.TeamSingle(name, file))
-end
-
-function M.TeamToggle10(name, file)
-	local cur = M.TeamGet(name, file)
-	if not cur then return end
-	M.TeamSet(name, file, cur, not M.TeamSingle(name, file))
-end
-
-M.TEAMWANT = { "kings", "wisdom", "might" }
-
--- Repartition automatique : pour chaque classe presente, chaque benediction voulue (jeu par defaut) va au paladin qui la connait
--- et qui en donne le moins ; un paladin donne UNE benediction par classe (limite du protocole). Seul, on retombe sur l'auto simple.
+-- Repartition d'equipe : chaque paladin qui acceptera l'ordre recoit sa benediction superieure (ASSIGN) puis ses exceptions de
+-- 10 min joueur par joueur (NASSIGN, compris par PallyPowerTW et ShikiPallyPower).
 function M.TeamAuto()
 	if M.nrost == 0 then M.ScanRoster() end
-	local pal = M.TeamPaladins()
+	local pal = {}
+	local all = M.TeamPaladins()
+	for i = 1, getn(all) do
+		if M.CanOrder(all[i]) then tinsert(pal, all[i]) else SUI.Print(L("msg.pallypower.team.nolead", all[i])) end
+		if not M.testTeam and M.PeerKnowsNone(all[i]) then SUI.Print(L("msg.pallypower.team.noskill", all[i])) end
+	end
 	if getn(pal) < 2 then
 		M.AutoAssign()
 		return
 	end
-	local load = {}
-	for i = 1, getn(pal) do load[pal[i]] = 0 end
-	local plan = {}
-	local stick = {}      -- benediction (Puissance et Sagesse comptent pour une) -> paladin qui la donne deja : chaque paladin garde la sienne sur toutes les classes
-	for idx = 1, getn(M.CORDER) do
-		local file = M.CORDER[idx]
-		if M.classes[file] then
-			local def = M.CLASSDEF[file] or {}
-			local want = {}
-			for k = 1, getn(M.TEAMWANT) do
-				if def[M.TEAMWANT[k]] then tinsert(want, M.TEAMWANT[k]) end
-			end
-			if C.Get("pallypower.autosalv") then tinsert(want, "salvation") end
-			-- plus de paladins que de benedictions : les suivants donnent Lumiere puis Salut (comme l'attribution de l'addon PallyPower d'origine)
-			local function hasW(w) for q = 1, getn(want) do if want[q] == w then return true end end return false end
-			if getn(pal) > getn(want) and not hasW("light") then tinsert(want, "light") end
-			if getn(pal) > getn(want) and not hasW("salvation") then tinsert(want, "salvation") end
-			-- les benedictions que peu de paladins connaissent sont placees d'abord
-			local cap = {}
-			for k = 1, getn(want) do
-				cap[want[k]] = 0
-				for i = 1, getn(pal) do
-					if M.TeamKnows(pal[i], want[k]) then cap[want[k]] = cap[want[k]] + 1 end
-				end
-			end
-			for k = 2, getn(want) do
-				local v, j = want[k], k - 1
-				while j >= 1 and cap[want[j]] > cap[v] do
-					want[j + 1] = want[j]
-					j = j - 1
-				end
-				want[j + 1] = v
-			end
-			local used = {}
-			plan[file] = {}
-			for k = 1, getn(want) do
-				local best
-				local sk = (want[k] == "might" or want[k] == "wisdom") and "mw" or want[k]
-				local pv = stick[sk]
-				if pv and not used[pv] and M.TeamKnows(pv, want[k]) then best = pv end
-				if not best then
-					for i = 1, getn(pal) do
-						local p = pal[i]
-						if not used[p] and M.TeamKnows(p, want[k]) and (not best or load[p] < load[best]) then best = p end
-					end
-				end
-				if best then
-					used[best] = true
-					load[best] = load[best] + 1
-					plan[file][best] = want[k]
-					stick[sk] = best
-				end
-			end
-		end
-	end
+	local plan = M.Plan(pal)
+	local me = UnitName("player")
 	local step = 0
-	for idx = 1, getn(M.CORDER) do
-		local file = M.CORDER[idx]
-		if plan[file] then
-			for i = 1, getn(pal) do
-				local p = pal[i]
-				local b = plan[file][p]
-				if p == UnitName("player") then
-					M.TeamSet(p, file, b, false)
-				else
-					step = step + 1
-					SUI.After(0.25 * step, function() M.TeamSet(p, file, b, false) M.TeamPaint() end, "pp.teamauto")
+	local function later(fn)
+		step = step + 1
+		SUI.After(0.25 * step, fn, "pp.teamauto")
+	end
+	for k = 1, getn(pal) do
+		local p = pal[k]
+		if p == me then
+			M.ApplyPlanSelf(plan)
+			saveAssign()
+			M.PaintCells()
+			M.PaintRows()
+		else
+			for c = 1, getn(M.CORDER) do
+				local file = M.CORDER[c]
+				if M.classes[file] then
+					local b = plan.greater[p][file]
+					later(function() M.TeamSet(p, file, b, false) M.TeamPaint() end)
 				end
 			end
+			local old = M.peerNormal[p] or {}
+			local new = {}
+			for i = 1, M.nrost do
+				local r = M.roster[i]
+				local g = plan.give[r.name][p]
+				local bid = g and g ~= plan.greater[p][r.file] and M.SYNC_BID[g] or nil
+				if bid or old[r.name] then
+					local msg = "NASSIGN " .. p .. " " .. M.SYNC_CLS[r.file] .. " " .. r.name .. " " .. (bid or -1)
+					later(function() syncSend(msg) end)
+					new[r.name] = bid
+				end
+			end
+			M.peerNormal[p] = new
 		end
 	end
 	SUI.Print(L("msg.pallypower.team.autodone", getn(pal)))
@@ -2025,8 +2782,12 @@ function M.TeamBuild()
 			c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			c:SetScript("OnClick", function()
 				if not (this.pal and this.file) then return end
-				if arg1 == "RightButton" then M.TeamToggle10(this.pal, this.file) else M.TeamCycle(this.pal, this.file) end
-				M.TeamPaint()
+				local pal, file = this.pal, this.file
+				GameTooltip:Hide()
+				M.PickerOpen(this, function(b) return M.TeamKnows(pal, b) end, M.TeamGet(pal, file), function(b, ten)
+					M.TeamSet(pal, file, b, ten)
+					M.TeamPaint()
+				end)
 			end)
 			c:SetScript("OnEnter", function()
 				if not (this.pal and this.file) then return end
@@ -2058,9 +2819,8 @@ function M.TeamPaint()
 	if not f or not f:IsShown() then return end
 	local pal = M.TeamPaladins()
 	local cls = {}
-	for i = 1, getn(M.CORDER) do
-		if M.classes[M.CORDER[i]] then tinsert(cls, M.CORDER[i]) end
-	end
+	-- toutes les classes, meme absentes : on voit ce que chacun prevoit (voleur...)
+	for i = 1, getn(M.CORDER) do tinsert(cls, M.CORDER[i]) end
 	local ncls = mmax(getn(cls), 4)
 	local np = mmin(getn(pal), 8)
 	local x0 = 10 + 104
@@ -2125,7 +2885,6 @@ end
 function M.TeamApply()
 	local f = M.win
 	M.TeamBuild()
-	f.mx:Hide()
 	for _, b in pairs(f.allB) do b:Hide() end
 	for i = 1, M.MAXCLASS do f.classB[i]:Hide() end
 	for i = 1, M.ROWS do f.rows[i]:Hide() end
@@ -2136,7 +2895,6 @@ function M.TeamApply()
 	f.bOne:Hide()
 	f.bRep:Hide()
 	f.bWis:Hide()
-	f.bView:Hide()
 	f.bTeam.txt:SetText(L("msg.pallypower.team.back"))
 	local first = not M.twin:IsShown()
 	M.twin:Show()
@@ -2199,6 +2957,7 @@ function M.MiniScan()
 	local st = {}
 	M.miniState = st
 	local vis = getglobal("UnitIsVisible")
+	local late = {}       -- { s, nom, unite, simple } : presentes mais bientot finies
 	for i = 1, M.nrost do
 		local r = M.roster[i]
 		local a = M.assign and M.assign[r.name]
@@ -2208,81 +2967,81 @@ function M.MiniScan()
 				if a[b] then
 					local s = st[b]
 					if not s then
-						s = { n = 0, miss = {}, units = {}, singles = {} }
+						s = { key = b, n = 0, miss = {}, units = {}, singles = {}, lack = 0 }
 						st[b] = s
 					end
 					s.n = s.n + 1
 					local ok = UnitExists(r.unit) and not UnitIsDeadOrGhost(r.unit)
 					if ok and type(vis) == "function" and not vis(r.unit) then ok = false end
-					if ok and not M.HasTex(r.unit, b) then
-						tinsert(s.miss, r.name)
-						tinsert(s.units, r.unit)
-						tinsert(s.singles, M.IsSingle(a, b))
-					end
-				end
-			end
-		end
-	end
-	return st
-end
-
--- Pose UNE benediction manquante (celle demandee, sinon la premiere dans l'ordre Rois, Sagesse...). Renvoie vrai si lancee.
--- Bene SUPERIEURE (30 min) forcee sur la premiere unite manquante : la superieure s'applique a toute
--- la classe a portee (comportement serveur), donc un seul lancement couvre tous les membres presents.
-function M.CastGreater(b)
-	if not M.on then return false end
-	if UnitIsDeadOrGhost("player") then return false end
-	if M.nrost == 0 then M.ScanRoster() end
-	local st = M.MiniScan()
-	local s = st[b]
-	if not s or getn(s.units) == 0 then SUI.Print(L("msg.pallypower.allset")) return false end
-	local ri
-	for k = 1, getn(s.units) do
-		if M.Reachable(s.units[k]) then ri = k break end
-	end
-	if not ri then SUI.Print(L("msg.pallypower.norange")) return false end
-	-- nom SUPERIEUR force (independant de l'option pallypower.greater) : EN ou FR selon le client
-	local nm
-	if GAMEFR and M.SPELLS_FR[b] then
-		nm = M.SPELLS_GFR[b] or (M.GREATER_FR .. M.SPELLS_FR[b])
-	else
-		nm = M.GREATERPFX .. M.SPELLS[b]
-	end
-	if M.LowLevel(s.units[ri]) or M.NoSymbols() then nm = M.CastName(b, true, s.units[ri]) end     -- cible trop basse ou plus de Symbole : benediction simple au bon rang
-	if not nm then SUI.Print(L("msg.pallypower.lowlevel", s.miss[ri])) return false end
-	castOn(s.units[ri], nm)
-	M.lastCast = s.miss[ri]
-	if M.mini then M.MiniPaint() end
-	return true
-end
-
-function M.CastNext(b)
-	if not M.on then return false end
-	if UnitIsDeadOrGhost("player") then return false end
-	if M.nrost == 0 then M.ScanRoster() end
-	local st = M.MiniScan()
-	-- d'abord les benedictions de classe, puis les simples (10 min) : sinon la benediction de classe ecraserait la simple d'un autre joueur de la classe
-	for pass = 1, 2 do
-		local single = (pass == 2)
-		for j = 1, getn(M.BLESS) do
-			local bb = M.BLESS[j]
-			if b == nil or b == bb then
-				local s = st[bb]
-				if s then
-					for k = 1, getn(s.units) do
-						local nm, eff = M.CastName(bb, (s.singles[k] or M.NoSymbols()) and true or false, s.units[k])
-						if nm and eff == single and M.Reachable(s.units[k]) then
-							castOn(s.units[k], nm)
-							M.lastCast = s.miss[k]
-							if M.mini then M.MiniPaint() end
-							return true
+					if ok then
+						if not M.HasTex(r.unit, b) then
+							tinsert(s.miss, r.name)
+							tinsert(s.units, r.unit)
+							tinsert(s.singles, M.IsSingle(a, b))
+							s.lack = s.lack + 1
+						elseif M.Expiring(r.name, b) then
+							tinsert(late, { s, r.name, r.unit, M.IsSingle(a, b) })
 						end
 					end
 				end
 			end
 		end
 	end
-	SUI.Print(L("msg.pallypower.allset"))
+	for i = 1, getn(late) do
+		local s = late[i][1]
+		tinsert(s.miss, late[i][2])
+		tinsert(s.units, late[i][3])
+		tinsert(s.singles, late[i][4])
+	end
+	return st
+end
+
+-- "Alice" (absente) ou "Alice (3 min)" (bientot finie)
+function M.MissLabel(s, k)
+	local name = s.miss[k]
+	if k <= s.lack then return name end
+	return name .. " (" .. math.ceil((M.Left(name, s.key) or 0) / 60) .. " min)"
+end
+
+-- Pose UNE benediction manquante : celle demandee (clic sur son icone), sinon la premiere dans l'ordre Rois, Sagesse...
+-- Elle suit TOUJOURS la grille : 30 min ou 10 min selon le reglage du joueur vise. Renvoie vrai si lancee.
+function M.CastNext(b)
+	if not M.on then return false end
+	if UnitIsDeadOrGhost("player") then return false end
+	M.CheckRoster()
+	if M.nrost == 0 then M.ScanRoster() end
+	local st = M.MiniScan()
+	-- d'abord les benedictions de classe, puis les simples (10 min) : sinon la benediction de classe ecraserait la simple d'un autre joueur de la classe
+	for pass = 1, 2 do
+		local single = (pass == 2)
+		for urgent = 1, 2 do      -- d'abord les absentes, ensuite les bientot finies
+			for j = 1, getn(M.BLESS) do
+				local bb = M.BLESS[j]
+				if b == nil or b == bb then
+					local s = st[bb]
+					if s then
+						for k = 1, getn(s.units) do
+							if (urgent == 1) == (k <= s.lack) then
+								local nm, eff = M.CastName(bb, (s.singles[k] or M.NoSymbols()) and true or false, s.units[k])
+								if nm and eff == single and M.Reachable(s.units[k]) then
+									castOn(s.units[k], nm)
+									M.Stamp(s.units[k], bb, not eff and C.Get("pallypower.greater"))
+									M.lastCast = s.miss[k]
+									if M.mini then M.MiniPaint() end
+									return true
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	local missing = false
+	for key, st1 in pairs(st) do
+		if (b == nil or b == key) and getn(st1.units) > 0 then missing = true end
+	end
+	SUI.Print(L(missing and "msg.pallypower.norange" or "msg.pallypower.allset"))
 	return false
 end
 
@@ -2305,14 +3064,14 @@ function M.BuildMini()
 		b.cnt:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
 		b:SetScript("OnClick", function()
 			if arg1 == "RightButton" then return end   -- (menu ouvre par le petit bouton o)
-			M.CastGreater(this.bless)
+			M.CastNext(this.bless)
 		end)
 		b:SetScript("OnEnter", function()
 			local s = M.miniState[this.bless]
 			GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
 			GameTooltip:SetText(L("msg.pallypower.bless." .. this.bless))
 			if s and s.miss[1] then
-				for k = 1, mmin(getn(s.miss), 10) do GameTooltip:AddLine(s.miss[k], 1, 0.6, 0.6) end
+				for k = 1, mmin(getn(s.miss), 10) do GameTooltip:AddLine(M.MissLabel(s, k), 1, 0.6, 0.6) end
 				if getn(s.miss) > 10 then GameTooltip:AddLine("...", 0.7, 0.7, 0.7) end
 			else
 				GameTooltip:AddLine(L("msg.pallypower.mini.ok"), 0.5, 1, 0.5)
@@ -2358,6 +3117,17 @@ function M.BuildMini()
 	end)
 	f.oBtn = oBtn
 
+	-- les icones a refaire clignotent
+	f:SetScript("OnUpdate", function()
+		local a = M.BlinkAlpha()
+		if a == this.lastA then return end          -- la valeur ne change que 3 fois par seconde : rien a faire entre deux
+		this.lastA = a
+		for j = 1, getn(M.BLESS) do
+			local b = f.btn[j]
+			if b then b:SetAlpha(b.blink and a or 1) end
+		end
+	end)
+
 	SUI.Layout.Register(f, "pallypower.mini", "LEFT", 8, 120)
 	M.DragWire(f, "pallypower.mini")
 	M.mini = f
@@ -2377,7 +3147,7 @@ function M.MiniPaint()
 	local f = M.mini
 	if not f then return end
 	local st = M.MiniScan()
-	local total = 0
+	local total, away = 0, 0
 	local tc = T.c
 	local mc, gap = M.MC, 3
 	local list, shown = {}, 0
@@ -2387,12 +3157,19 @@ function M.MiniPaint()
 		if s and s.n > 0 then
 			shown = shown + 1
 			list[shown] = b
-			local nm = getn(s.miss)
+			-- seuls les joueurs qu'on peut benir maintenant comptent (hors de portee : ni chiffre ni clignotement, contour neutre)
+			local nm = 0
+			for k = 1, getn(s.units) do
+				if M.Reachable(s.units[k]) then nm = nm + 1 end
+			end
 			total = total + nm
+			away = away + getn(s.miss) - nm
 			local col = tc.good
-			if nm >= s.n then col = tc.bad elseif nm > 0 then col = tc.warn end
+			if nm >= s.n then col = tc.bad elseif nm > 0 then col = tc.warn elseif getn(s.miss) > 0 then col = tc.border end
 			b:SetBackdropBorderColor(col[1], col[2], col[3], 1)
 			b.cnt:SetText(nm > 0 and nm or EMPTY)
+			b.blink = nm > 0
+			f.lastA = nil
 			b:Show()
 		else
 			b:Hide()
@@ -2414,15 +3191,133 @@ function M.MiniPaint()
 	end
 	f.oBtn:Show()
 	f.go.txt:SetText(total > 0 and total or EMPTY)
-	local col = (total > 0) and tc.warn or tc.good
+	local col = tc.good
+	if total > 0 then col = tc.warn elseif away > 0 then col = tc.border end
 	f.go:SetBackdropBorderColor(col[1], col[2], col[3], 1)
 	f:SetWidth(8 + cols * mc + (cols - 1) * gap)
 	f:SetHeight(8 + rows * mc + (rows - 1) * gap)
 	f:Show()
 end
 
+function M.BlinkAlpha()
+	local x = GetTime() * 1.6
+	if x - floor(x) < 0.5 then return 1 end
+	return 0.3
+end
+
+-- ---------------------------------------------------------------- aura
+-- Les auras du paladin sont des "formes" de la barre : isActive dit si c'est la MIENNE qui est active (celle d'un autre paladin
+-- ne compte pas). Reconnue par son icone, sinon par son nom francais ou anglais.
+M.AURAS = { "devotion", "retribution", "concentration", "shadow", "frost", "fire", "sanctity" }
+M.AURADEF = {
+	devotion = { "spell_holy_devotionaura", "Devotion Aura", "Aura de d\195\169votion" },
+	retribution = { "spell_holy_auraoflight", "Retribution Aura", "Aura de vindicte" },
+	concentration = { "spell_holy_mindsooth", "Concentration Aura", "Aura de concentration" },
+	shadow = { "spell_shadow_sealofkings", "Shadow Resistance Aura", "Aura de r\195\169sistance \195\160 l'Ombre" },
+	frost = { "spell_frost_wizardmark", "Frost Resistance Aura", "Aura de r\195\169sistance au Givre" },
+	fire = { "spell_fire_sealoffire", "Fire Resistance Aura", "Aura de r\195\169sistance au Feu" },
+	sanctity = { "spell_holy_mindvision", "Sanctity Aura", "Aura de saintet\195\169" },
+}
+
+-- Numero de forme, texture, active ; nil si le paladin ne l'a pas apprise.
+function M.FindAura(key)
+	local def = M.AURADEF[key]
+	local gn, gi = getglobal("GetNumShapeshiftForms"), getglobal("GetShapeshiftFormInfo")
+	if not def or type(gn) ~= "function" or type(gi) ~= "function" then return nil end
+	for i = 1, (gn() or 0) do
+		local tex, name, active = gi(i)
+		local _, _, file = string.find(slower(tex or EMPTY), "([^\\]+)$")
+		local low = fold(name or EMPTY)
+		if file == def[1] or low == fold(def[2]) or low == fold(def[3]) then return i, tex, active end
+	end
+	return nil
+end
+
+function M.AuraBuild()
+	if M.aura then return M.aura end
+	local f = CreateFrame("Button", "ShikiUI_PPAura", UIParent)
+	f:SetWidth(34)
+	f:SetHeight(34)
+	T.Backdrop(f)
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+	f.icon:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+	f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	f:SetScript("OnClick", function()
+		if arg1 == "RightButton" then M.AuraNext() else M.AuraCast() end
+	end)
+	f:SetScript("OnEnter", function()
+		GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
+		GameTooltip:SetText(L("choice.pallypower.aura." .. (C.Get("pallypower.aura") or "none")))
+		GameTooltip:AddLine(L("msg.pallypower.aura.hint"), 0.6, 0.6, 0.6)
+		GameTooltip:Show()
+	end)
+	f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	f:SetScript("OnUpdate", function() this:SetAlpha(this.blink and M.BlinkAlpha() or 1) end)
+	SUI.Layout.Register(f, "pallypower.aura", "CENTER", 0, -120)
+	M.aura = f
+	return f
+end
+
+function M.AuraTick()
+	if not M.on then return end
+	local key = C.Get("pallypower.aura")
+	local _, cls = UnitClass("player")
+	local i, tex, active
+	if cls == "PALADIN" and key ~= "none" then i, tex, active = M.FindAura(key) end
+	if not i then
+		if M.aura then M.aura:Hide() end
+		return
+	end
+	if not M.aura then
+		if SUI.InCombat() then return end
+		M.AuraBuild()
+	end
+	local f = M.aura
+	local missing = not active and not UnitIsDeadOrGhost("player")
+	f.icon:SetTexture(tex)
+	f.blink = missing
+	local col = missing and T.c.bad or T.c.border
+	f:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+	f:Show()
+	if missing then
+		if not M.auraAlerted then
+			M.auraAlerted = true
+			local play = getglobal("PlaySound")
+			if C.Get("pallypower.aurasound") and type(play) == "function" then play("RaidWarning") end
+		end
+	else
+		M.auraAlerted = nil
+	end
+end
+
+function M.AuraCast()
+	local i, _, active = M.FindAura(C.Get("pallypower.aura"))
+	local cast = getglobal("CastShapeshiftForm")
+	if i and not active and type(cast) == "function" then cast(i) end      -- deja active : un clic l'enleverait
+end
+
+-- Aura suivante parmi celles apprises (clic droit, /sui pp aura).
+function M.AuraNext()
+	local cur = C.Get("pallypower.aura")
+	local at = 0
+	for i = 1, getn(M.AURAS) do
+		if M.AURAS[i] == cur then at = i end
+	end
+	local pick = "none"
+	for i = at + 1, getn(M.AURAS) do
+		if M.FindAura(M.AURAS[i]) then pick = M.AURAS[i] break end
+	end
+	C.Set("pallypower.aura", pick)
+	SUI.Print(L("msg.pallypower.aura.set", L("choice.pallypower.aura." .. pick)))
+	M.AuraTick()
+end
+M.AURA_EV = { "PLAYER_AURAS_CHANGED", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_DEAD" }
+
 function M.MiniTick()
 	if not M.on then return end
+	M.CheckRoster()
+	M.AuraTick()
 	if not C.Get("pallypower.mini") then
 		if M.mini then M.mini:Hide() end
 		return
@@ -2437,12 +3332,13 @@ end
 -- ---------------------------------------------------------------- cycle de vie
 function M.OnKey(key)
 	if key == nil or sfind(key or EMPTY, "^pallypower%.") then
-		if (key == "pallypower.compact" or key == "pallypower.team") and M.win then
+		if key == "pallypower.team" and M.win then
 			M.ApplyView()
 			M.PaintCells()
 		end
 		if M.win and M.win:IsShown() then M.PaintStatus() end
 		if key == "pallypower.mini" then M.MiniTick() end
+		if key == "pallypower.aura" then M.auraAlerted = nil M.AuraTick() end
 		if key == "pallypower.minilayout" and M.mini then M.MiniPaint() end
 	end
 end
@@ -2490,6 +3386,12 @@ function M.Debug()
 		end
 	end
 	SUI.Print("PP symboles=" .. tostring(M.SymbolCount()) .. " connus=" .. tostring(M.known and "oui" or "non") .. " occupe=" .. tostring(M.busyUntil ~= nil) .. " lignes=" .. n)
+	local g = getglobal("GetLocale")
+	SUI.Print("PP langue client=" .. tostring(g and g()) .. " rang=" .. tostring(M.rankWord))
+	for k = 1, getn(M.BLESS) do
+		local b = M.BLESS[k]
+		SUI.Print("PP " .. b .. " : " .. M.BookName(b, false) .. " | " .. M.BookName(b, true) .. (M.Knows(b) and "" or " (absent du grimoire)"))
+	end
 end
 
 -- Mes incantations : le cycle attend la fin d'un soin en cours au lieu de l'interrompre.
@@ -2500,6 +3402,7 @@ function M.OnCastEv(ev, a1, a2)
 		M.busyUntil = (ms and ms > 0) and (GetTime() + ms / 1000) or nil
 	else
 		M.busyUntil = nil
+		if ev == "SPELLCAST_FAILED" or ev == "SPELLCAST_INTERRUPTED" then M.Unstamp() end
 	end
 end
 M.CAST_EV = { "SPELLCAST_START", "SPELLCAST_STOP", "SPELLCAST_FAILED", "SPELLCAST_INTERRUPTED", "SPELLCAST_CHANNEL_START", "SPELLCAST_CHANNEL_STOP" }
@@ -2514,6 +3417,7 @@ function M.Enable()
 	SUI.On("PLAYER_ENTERING_WORLD", M.OnRoster)
 	SUI.On("SPELLS_CHANGED", M.ScanKnown)
 	SUI.On("CHAT_MSG_ADDON", M.OnAddon)
+	for i = 1, getn(M.AURA_EV) do SUI.On(M.AURA_EV[i], M.AuraTick) end
 	SUI.WhenSafe(M.ScanKnown)
 	if not M.watching then
 		M.watching = true
@@ -2539,6 +3443,8 @@ function M.Disable()
 	M.Stop()
 	if M.miniTask then SUI.Cancel(M.miniTask) M.miniTask = nil end
 	if M.mini then M.mini:Hide() end
+	if M.aura then M.aura:Hide() end
+	for i = 1, getn(M.AURA_EV) do SUI.Off(M.AURA_EV[i], M.AuraTick) end
 	SUI.Off("RAID_ROSTER_UPDATE", M.OnRoster)
 	SUI.Off("PARTY_MEMBERS_CHANGED", M.OnRoster)
 	SUI.Off("PLAYER_ENTERING_WORLD", M.OnRoster)
@@ -2563,6 +3469,7 @@ end
 
 local function judgeText(o, v) return L("choice.pallypower.judge." .. v) end
 local function miniText(o, v) return L("choice.pallypower.minilayout." .. v) end
+local function auraText(o, v) return L("choice.pallypower.aura." .. v) end
 
 SUI.RegisterModule("pallypower", {
 	default = false,
@@ -2570,11 +3477,15 @@ SUI.RegisterModule("pallypower", {
 	options = {
 		opt("greater", "bool", 10, true, { simple = true }),
 		opt("greaterlvl", "number", 10.5, M.GREATERLVL, { min = 0, max = 60, step = 1 }),
-		opt("compact", "bool", 15, true, { simple = true }),
 		opt("mini", "bool", 16, true, { simple = true }),
 		opt("minilayout", "choice", 16.5, "row", { choices = { "row", "col", "grid" }, choiceText = miniText, simple = true }),
 		opt("autosingle", "bool", 17, false, { simple = true }),
-		opt("autosalv", "bool", 18, false),
+		opt("autonew", "bool", 17.5, true, { simple = true }),
+		opt("autosalv", "bool", 18, true),
+		opt("rebuff", "number", 12, 4, { min = 0, max = 9, step = 1, simple = true }),
+		opt("aura", "choice", 13, "none", { choices = { "none", "devotion", "retribution", "concentration", "shadow", "frost", "fire", "sanctity" },
+			choiceText = auraText, simple = true }),
+		opt("aurasound", "bool", 13.5, true, { simple = true }),
 		opt("sync", "bool", 19, true),
 		opt("remote", "bool", 19.2, true),
 		opt("team", "bool", 15.5, false),
@@ -2659,8 +3570,16 @@ SUI.RegisterCommand("pp", function(rest)
 		M.Demo(false)
 	elseif rest == "auto" then
 		M.AutoAssign()
+	elseif string.find(rest, "^prefer") then
+		local _, _, name, word = string.find(rest, "^prefer%s*(%S*)%s*(%S*)")
+		M.SetPref(name, word)
+	elseif rest == "aura" then
+		M.AuraNext()
 	elseif rest == "team" then
 		M.TeamToggle()
+	elseif rest == "essai" or rest == "test" then
+		M.testTeam = not M.testTeam
+		SUI.Print(L(M.testTeam and "msg.pallypower.team.teston" or "msg.pallypower.team.testoff"))
 	elseif rest == "tank" or rest == "single" then
 		M.TargetFlag(rest)
 	elseif rest == "clear" then

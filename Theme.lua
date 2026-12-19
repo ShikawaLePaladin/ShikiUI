@@ -799,8 +799,10 @@ function Layout.Apply(key, keepAnchor)
 	end
 	f:SetScale(sc)
 	f:ClearAllPoints()
+	local rescued = false
+	if l and Layout.Rescue then l, b, rescued = Layout.Rescue(f, l, b, sc) end     -- Layouts.lua (absent des versions autonomes)
 	if l then
-		if keepAnchor and it.point and math.abs(oldsc - sc) > 0.001 then
+		if keepAnchor and not rescued and it.point and math.abs(oldsc - sc) > 0.001 then
 			-- le coin bas-gauche enregistre ne bouge pas a l'ecran : recale par l'ecart d'ancrage entre les deux echelles
 			local fw = (f:GetWidth() or 0)
 			local fh = (f:GetHeight() or 0)
@@ -818,6 +820,12 @@ function Layout.Apply(key, keepAnchor)
 		end
 	else
 		f:SetPoint(it.point, UIParent, it.point, it.x, it.y)
+	end
+	-- Reglage propre au cadre, a refaire apres CHAQUE placement (Layout.Apply efface ses ancres) : ex. le second ancre d'une barre
+	-- pleine largeur. Pose par un module : SUI.Layout.items[key].onApply = function(frame, item) ... end
+	if it.onApply then
+		local ok, err = pcall(it.onApply, f, it)
+		if not ok then SUI.Report("layout apply " .. tostring(key), err) end
 	end
 end
 

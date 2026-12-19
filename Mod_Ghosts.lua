@@ -29,7 +29,7 @@ local ICON = "Interface\\Icons\\Spell_Shadow_AnimateDead"
 function M.IsSummon(msg)
 	if type(msg) ~= "string" then return false end
 	local low = slower(msg)
-	if sfind(low, "summon the lost", 1, true) then return true end
+	if sfind(low, "summon the lost", 1, true) or sfind(low, "invocation des perdus", 1, true) then return true end
 	if sfind(low, "the lost", 1, true) and (sfind(low, "^you cast") or sfind(low, "^vous lancez")) then return true end
 	return false
 end

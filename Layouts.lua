@@ -67,7 +67,13 @@ local function place(key, e)
 	local it = Layout.items[key]
 	local y = ay * h + dy
 	local fl = type(e[5]) == "string" and e[5] or ""
-	if it and it.frame and fl ~= "" then
+	-- cadre pas encore cree (module eteint ou en attente) ou sans taille : on memorise le bord voulu, GetPos le resoudra plus tard.
+	-- Sans cela la minimap etait enregistree au coin meme de l'ecran, donc invisible pour tous les personnages du profil.
+	local rx, ty
+	if fl ~= "" and not (it and it.frame and (it.frame:GetWidth() or 0) > 1 and (it.frame:GetHeight() or 0) > 1) then
+		if string.find(fl, "r", 1, true) then rx = x end
+		if string.find(fl, "t", 1, true) then ty = y end
+	elseif fl ~= "" then
 		local k = (it.frame:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
 		local r = 1
 		if type(e[6]) == "number" then r = (C.Get("ui.scale") or 1) * e[6] / (it.frame:GetScale() or 1) end
@@ -77,7 +83,7 @@ local function place(key, e)
 	end
 	local cx
 	if fl ~= "" and string.find(fl, "c", 1, true) then cx = ax * w + dx end
-	C.SetPos(key, x, y, type(e[6]) == "number" and e[6] or nil, cx)
+	C.SetPos(key, x, y, type(e[6]) == "number" and e[6] or nil, cx, rx, ty)
 	if it then Layout.Apply(key) end
 	return true
 end
@@ -721,11 +727,10 @@ function Layout.PollWake()
 	if not Layout.pollFast then
 		Layout.pollFast = true
 		SUI.Cancel(Layout.pollTask)
-		
-
+		Layout.pollTask = SUI.Every(Layout.POLL_FAST, pollTick, "layout.links")
 	end
 end
-Layout.pollTask = SUI.Every(Layout.POLL_FAST, pollTick, "layout.links")
+-- la minuterie demarre au LOGIN (Layout.StartSocleTimers, en bas de ce fichier)
 
 -- ---------------------------------------------------------------- liens conseilles (cles de positions reelles uniquement)
 local D = Layout.DefaultLink
@@ -895,18 +900,48 @@ end
 C.cxWidth = function(key)
 	local it = Layout.items[key]
 	if not it or not it.frame then return nil end
-	local w = it.frame:GetWidth()
+	local w, h = it.frame:GetWidth(), it.frame:GetHeight()
 	if not w or w <= 1 then return nil end
-	return w * (it.frame:GetScale() or 1)
+	local sc = it.frame:GetScale() or 1
+	return w * sc, (h or 0) * sc
+end
+
+-- Position enregistree dont le cadre serait entierement hors de l'ecran (coin bas-gauche au bord droit ou haut) : ramenee juste a
+-- l'interieur. Rien n'est reecrit dans le profil. Retourne l, b, vrai si corrige.
+Layout.EDGE = 24             -- pixels visibles en dessous desquels le cadre est considere comme perdu (meme seuil que le Mover)
+Layout.EDGE_PAD = 6
+function Layout.Rescue(f, l, b, sc)
+	local w, h = f:GetWidth() or 0, f:GetHeight() or 0
+	if w <= 1 or h <= 1 then return l, b, false end
+	local sw, sh = Layout.ScreenSize()
+	if not sw or not sh or sw <= 1 or sh <= 1 then return l, b, false end
+	local done = false
+	if l > sw - Layout.EDGE and l + w * sc > sw then
+		l = math.max(0, sw - Layout.EDGE_PAD - w * sc)
+		done = true
+	end
+	if b > sh - Layout.EDGE and b + h * sc > sh then
+		b = math.max(0, sh - Layout.EDGE_PAD - h * sc)
+		done = true
+	end
+	return l, b, done
+end
+
+-- Position a recalculer quand la taille du cadre change : centre / bord memorise, ou coin enregistre hors de l'ecran
+local function sizeBound(p)
+	if type(p.cx) == "number" or type(p.rx) == "number" or type(p.ty) == "number" then return true end
+	if type(p.l) ~= "number" or type(p.b) ~= "number" then return false end
+	local sw, sh = Layout.ScreenSize()
+	return p.l > sw - Layout.EDGE or p.b > sh - Layout.EDGE
 end
 local function cxWatch()
 	local key, it
 	for key, it in pairs(Layout.items) do
 		local p = C.cur and C.cur.pos and C.cur.pos[Layout.ReadKey(key)]
-		if p and type(p.cx) == "number" and it.frame and not Layout.LinkedParent(key) then
-			local w = C.cxWidth(key)
-			if w and it.cxw ~= w then
-				it.cxw = w
+		if type(p) == "table" and it.frame and sizeBound(p) and not Layout.LinkedParent(key) then
+			local w, h = C.cxWidth(key)
+			if w and (it.cxw ~= w or it.cxh ~= h) then
+				it.cxw, it.cxh = w, h
 				Layout.Apply(key)
 			end
 		end
@@ -923,4 +958,3 @@ function Layout.StartSocleTimers()
 end
 SUI.On("PLAYER_LOGIN", function() SUI.WhenSafe(Layout.StartSocleTimers) end)
 SUI.On("PLAYER_ENTERING_WORLD", function() SUI.After(3, cxWatch, "layout.cx0") end)
-SUI.Every(2, cxWatch, "layout.cx", true)

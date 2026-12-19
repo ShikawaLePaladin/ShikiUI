@@ -1,9 +1,8 @@
 -- ShikiUI Codex : guide des donjons (butin par boss) et recherche d'objets / de quetes, dans UNE fenetre.
--- Les donnees viennent UNIQUEMENT des addons ShikiCodexData (butin, noms) et ShikiCodexData_Quests (quetes), generes par tools/build_codex_data.js
--- (format : ShikiCodexData\FORMAT.md et FORMAT_QUESTS.md). Ce module ne lit ni Atlas-CFM ni pfQuest. Les deux addons sont LoadOnDemand : charges a la
--- premiere ouverture (donnees) et a la premiere recherche de quete (quetes), jamais au login. Fenetre construite a la premiere ouverture seulement ;
--- fermee, elle ne coute rien (pas d'OnUpdate, pas d'evenement ecoute sauf le debut de combat). L'index de recherche est prepare par petits paquets a
--- l'ouverture de la recherche et libere a la fermeture. Commande : /sui codex [texte].
+-- Les donnees viennent UNIQUEMENT du dossier ShikiUI\Codex (butin, noms, quetes, monstres, lieux ; format : Codex\Data\FORMAT.md et FORMAT_QUESTS.md).
+-- Ce module ne lit ni Atlas-CFM ni pfQuest. Les donnees sont lues (Api.Unpack) a la premiere ouverture et a la premiere recherche de quete, jamais au login.
+-- Fenetre construite a la premiere ouverture seulement ; fermee, elle ne coute rien (pas d'OnUpdate, pas d'evenement ecoute sauf le debut de combat).
+-- L'index de recherche est prepare par petits paquets a l'ouverture de la recherche et libere a la fermeture. Commande : /sui codex [texte].
 ShikiUI = ShikiUI or {}
 local SUI = ShikiUI
 local C = SUI.Config
@@ -27,7 +26,7 @@ M.tab = "home"
 M.cat = "all"                -- filtre de la liste des instances (voir M.CATS)
 M.CATS = { "all", "dungeon", "raid", "world", "bg", "access" }
 M.sel = { inst = nil, boss = nil }
-M.off = { inst = 0, boss = 0, loot = 0, res = 0, fac = 0, tier = 0, ritem = 0, sfam = 0, scls = 0, sitem = 0 }
+M.off = { cprof = 0, ccat = 0, crec = 0, inst = 0, boss = 0, loot = 0, res = 0, fac = 0, tier = 0, ritem = 0, sfam = 0, scls = 0, sitem = 0 }
 M.insts = nil                -- liste triee des donjons (construite a la demande)
 M.bosses, M.loots, M.res = {}, {}, {}
 M.bcache = {}                -- boss d'un donjon (vide a chaque ouverture)
@@ -54,7 +53,7 @@ end
 local P = {}
 M.P = P
 P.SCHEMA = 1                          -- version de FORME des donnees attendue
-P.ADDON = "ShikiCodexData"
+P.ADDON = "ShikiCodexData"             -- noms des groupes de donnees (Api.Pack), qui etaient des addons a part avant la 1.4.0
 P.QADDON = "ShikiCodexData_Quests"
 P.why, P.qwhy = nil, nil              -- derniere cause de refus : "missing" "disabled" "corrupt" "schema" "empty" "api"
 P.have = {}                           -- version de schema vue par addon (pour le message "schema")
@@ -80,6 +79,7 @@ end
 -- Cause de l'absence d'un addon dont la table n'existe pas apres LoadAddOn : absent de la liste, desactive, ou present mais illisible.
 -- (le retour de LoadAddOn n'est pas fiable en 1.12 : on juge sur la table, puis on interroge la liste des addons)
 function P.Diagnose(addon)
+	if SUI.Api.HasPack(addon) then return "corrupt" end
 	local gn, gi = glob("GetNumAddOns"), glob("GetAddOnInfo")
 	if not gn or not gi then return "missing" end
 	for i = 1, gn() do
@@ -115,8 +115,29 @@ function P.CheckMain(d)
 	return why
 end
 
+-- Noms francais des zones que les donnees n'ont qu'en anglais (AreaTable.dbc du client francais) : sans eux la zone courante n'etait
+-- pas reconnue (ni fleche, ni epingles, ni donneurs).
+P.ZONEFR = {
+	[4012] = "Enclave \195\137carlate", [5225] = "Hautes-terres thalassiennes", [5602] = "Confins sinistres",
+	[5536] = "Ile de Pierre-Noire", [5642] = "C\195\180te Murmure-lunaire", [409] = "Ile de Lapidis",
+	[5581] = "Norsevent", [5024] = "Rocher de la Pointe-Glac\195\169e", [5208] = "Giln\195\169as",
+	[5130] = "Val du Voile d'hiver", [3457] = "Tour de Karazhan", [5557] = "Le Rocher de la D\195\169solation",
+	[5103] = "Carri\195\168re de Forgehaine", [5138] = "Les Mortemines", [5097] = "Sanctum d'\195\169meraude",
+	[5163] = "Cath\195\169drale du Monast\195\168re \195\169carlate", [5628] = "Ruines Forgen\195\169es", [5135] = "Biblioth\195\168que du Monast\195\168re \195\169carlate",
+	[5077] = "Bosquet du Croissant", [5087] = "Banque de Stormwind", [5153] = "Armurerie du Monast\195\168re \195\169carlate",
+	[5204] = "Le Noir Mar\195\169cage", [5144] = "Tram des profondeurs", [5148] = "La N\195\169cropole sup\195\169rieure",
+	[5601] = "Retraite de Gueule de dragon", [5023] = "Vall\195\169e de la Clairi\195\168re ensoleill\195\169e", [42] = "Sombre-Comt\195\169",
+	[5136] = "Cimeti\195\168re du Monast\195\168re \195\169carlate", [5086] = "Crypte de Karazhan",
+}
+
 function P.CheckQuests(q)
 	if P.qchecked == q then return P.qcheckWhy end
+	if type(q.fr) == "table" then
+		if type(q.fr.z) ~= "table" then q.fr.z = {} end
+		for id, nm in pairs(P.ZONEFR) do
+			if not q.fr.z[id] then q.fr.z[id] = nm end
+		end
+	end
 	local why = "ok"
 	P.have[P.QADDON] = q.schema
 	if q.schema ~= P.SCHEMA then
@@ -152,16 +173,21 @@ function P.Q()
 	return q
 end
 
--- Charge ShikiCodexData a la demande (idempotent : LoadAddOn n'est appele que si la table est absente). Retour : ok, cause.
+-- Lit un groupe de donnees : celui du dossier ShikiUI\Codex ; sinon l'ancien addon a part, s'il est encore installe.
+function P.Fetch(group)
+	if SUI.Api.HasPack(group) then
+		SUI.Api.Unpack(group)
+		return
+	end
+	local la = glob("LoadAddOn")
+	if la then pcall(la, group) end
+end
+
+-- Charge ShikiCodexData a la demande (idempotent : rien n'est relu si la table est la). Retour : ok, cause.
 function P.Load()
 	local d = glob("ShikiCodexData")
 	if type(d) ~= "table" then
-		local la = glob("LoadAddOn")
-		if not la then
-			P.why = "api"
-			return false, "api"
-		end
-		pcall(la, P.ADDON)
+		P.Fetch(P.ADDON)
 		d = glob("ShikiCodexData")
 		if type(d) ~= "table" then
 			P.why = P.Diagnose(P.ADDON)
@@ -177,12 +203,7 @@ end
 function P.LoadQuests()
 	local q = glob("ShikiCodexQuests")
 	if type(q) ~= "table" then
-		local la = glob("LoadAddOn")
-		if not la then
-			P.qwhy = "api"
-			return false, "api"
-		end
-		pcall(la, P.QADDON)
+		P.Fetch(P.QADDON)
 		q = glob("ShikiCodexQuests")
 		if type(q) ~= "table" then
 			P.qwhy = P.Diagnose(P.QADDON)
@@ -199,16 +220,34 @@ P.MADDON = "ShikiCodexData_Mobs"
 function P.Mobs()
 	local m = glob("ShikiCodexMobs")
 	if type(m) ~= "table" then
-		local la = glob("LoadAddOn")
-		if not la or P.mobTried then return nil end
+		if P.mobTried then return nil end
 		P.mobTried = true
-		pcall(la, P.MADDON)
+		P.Fetch(P.MADDON)
 		m = glob("ShikiCodexMobs")
 	end
 	if type(m) ~= "table" or m.schema ~= 1 or type(m.m) ~= "table" or type(m.n) ~= "table" then return nil end
 	return m
 end
 
+
+-- Sources de butin d'un objet (ShikiCodexData_Mobs.d) : "Monstre 18%, Monstre 12%" (jusqu'a max), nil si inconnu ou donnees absentes.
+function M.DropLine(itemId, max)
+	if not M.on or not itemId then return nil end
+	if not glob("ShikiCodexMobs") and SUI.InCombat() then return nil end   -- pas de chargement de donnees en plein combat
+	local md = P.Mobs()
+	if not md or type(md.d) ~= "table" then return nil end
+	local s = md.d[itemId]
+	if type(s) ~= "string" then return nil end
+	local out, n = nil, 0
+	for mid, pct in string.gfind(s, "(%d+):([%d%.]+)") do
+		n = n + 1
+		if n > (max or 3) then break end
+		local p = tonumber(pct) or 0
+		local txt = P.MobName(md, tonumber(mid)) .. (p > 0 and (" " .. (p >= 10 and floor(p + 0.5) or (floor(p * 10 + 0.5) / 10)) .. "%") or "")
+		out = out and (out .. ", " .. txt) or txt
+	end
+	return out
+end
 -- Nom d'un monstre (francais quand il existe et que le client est en francais)
 function P.MobName(m, id)
 	if lang() == "fr" and m.n.fr and m.n.fr[id] then return m.n.fr[id] end
@@ -232,6 +271,133 @@ function P.MobRec(m, id)
 		tinsert(groups, { zone = tonumber(zs), pts = pts })
 	end
 	return tonumber(lo), tonumber(hi), groups
+end
+
+-- ---- ressources (ShikiCodexData_Mobs : g = objets du monde qui donnent l'objet, o = leurs points, it / on = noms)
+function P.ResName(tbl, id)
+	if not tbl then return nil end
+	if lang() == "fr" and tbl.fr and tbl.fr[id] then return tbl.fr[id] end
+	return tbl.en and tbl.en[id] or nil
+end
+
+-- "zone:tok,tok/zone:tok" -> { { zone, pts }, ... }
+function P.Points(s)
+	local out = {}
+	for zs, toks in string.gfind(s or "", "(%d+):([%d,]+)") do
+		local pts = {}
+		for t in string.gfind(toks, "%d+") do
+			local v = tonumber(t)
+			local xi = floor(v / 1024)
+			tinsert(pts, { x = xi / 10, y = (v - xi * 1024) / 10 })
+		end
+		tinsert(out, { zone = tonumber(zs), pts = pts })
+	end
+	return out
+end
+
+-- Texte de recherche : un lien d'objet ou un nom entre crochets ("je need [Blood of Heroes]") donne le nom seul.
+function M.SearchTerm(text)
+	text = text or ""
+	local _, _, id = sfind(text, "|Hitem:(%d+)")
+	local _, _, name = sfind(text, "%[(.-)%]")
+	return name or text, tonumber(id)
+end
+
+-- Points de ramassage d'un objet : au sol d'abord ; sinon les 3 monstres qui le lachent le plus. Zones fusionnees.
+-- Retourne la liste de zones { zone, pins }, et "ground" | "mob".
+function M.ResZones(md, id)
+	local src, how = md.g and md.g[id], "ground"
+	if not src then src, how = md.d and md.d[id], "mob" end
+	if not src then return nil end
+	local zones, by, n = {}, {}, 0
+	for ref in string.gfind(src, "(%d+):[%d%.]+") do
+		n = n + 1
+		if n > (how == "mob" and 3 or 4) then break end
+		local rid = tonumber(ref)
+		local name, list
+		if how == "ground" then
+			name, list = P.ResName(md.on, rid), P.Points(md.o and md.o[rid])
+		else
+			local _, _, groups = P.MobRec(md, rid)
+			name, list = P.MobName(md, rid), groups or {}
+		end
+		for i = 1, getn(list) do
+			local g = by[list[i].zone]
+			if not g then
+				g = { zone = list[i].zone, pins = {} }
+				by[g.zone] = g
+				tinsert(zones, g)
+			end
+			for k = 1, getn(list[i].pts) do
+				tinsert(g.pins, { k = "O", x = list[i].pts[k].x, y = list[i].pts[k].y, nm = name, ek = (how == "ground") and "o" or "u" })
+			end
+		end
+	end
+	tsort(zones, function(a, b)
+		if getn(a.pins) ~= getn(b.pins) then return getn(a.pins) > getn(b.pins) end
+		return a.zone < b.zone
+	end)
+	return zones, how
+end
+
+-- "Maleterres de l'ouest (2), Maleterres de l'est (6)" (au plus max zones)
+function M.ResZoneText(zones, max)
+	local out = ""
+	for i = 1, getn(zones or {}) do
+		if i > (max or 3) then return out .. ", ..." end
+		local en, fr = P.ZoneBoth(zones[i].zone)
+		local name = (lang() == "fr" and fr) or en or ("#" .. tostring(zones[i].zone))
+		if out ~= "" then out = out .. ", " end
+		out = out .. name .. " (" .. getn(zones[i].pins) .. ")"
+	end
+	return out
+end
+
+-- Ressources dont le nom contient le texte (ou l'objet vise par un lien) : nom exact d'abord.
+function M.FindResources(text, id, cap)
+	local md = P.Mobs()
+	if not md or type(md.it) ~= "table" or type(md.g) ~= "table" then return {} end
+	local hits, low, seen = {}, {}, {}
+	if id then
+		if (md.g[id] or md.d[id]) and P.ResName(md.it, id) then tinsert(hits, id) end
+	else
+		local sets = { md.it.en or {} }
+		if lang() == "fr" and md.it.fr then tinsert(sets, md.it.fr) end
+		for s = 1, getn(sets) do
+			for iid, nm in pairs(sets[s]) do
+				if not seen[iid] then
+					local lt = slower(nm)
+					if sfind(lt, text, 1, true) then
+						seen[iid] = true
+						low[iid] = (lt == text) and "" or lt
+						tinsert(hits, iid)
+					end
+				end
+			end
+		end
+		tsort(hits, function(x, y)
+			if low[x] ~= low[y] then return low[x] < low[y] end
+			return x < y
+		end)
+	end
+	local out = {}
+	for k = 1, getn(hits) do
+		if k > cap then break end
+		local iid = hits[k]
+		tinsert(out, { kind = "res", id = iid, title = P.ResName(md.it, iid), ground = md.g[iid] ~= nil })
+	end
+	return out, getn(hits) > cap
+end
+
+function M.ResLine(r)
+	local md = P.Mobs()
+	local info
+	if r.ground then
+		info = md and M.ResZoneText(M.ResZones(md, r.id), 2) or ""
+	else
+		info = M.DropLine(r.id, 2) or ""
+	end
+	return "[" .. L(r.ground and "msg.codex.res.ground" or "msg.codex.res.drop") .. "] " .. r.title .. "  -  " .. info
 end
 
 function P.HasQuests()
@@ -467,7 +633,9 @@ local function addRows(out, d, loot, bit, fr)
 			end
 			local tr = loot.tr and loot.tr[i]
 			if type(tr) ~= "number" or tr < 1 then tr = nil end
-			tinsert(out, { id = ids[i], rate = r, shared = hasBit(fl, 1) or nil, note = note, tr = tr, tier = tr and P.TierText(tr) or nil })
+			local hd = loot.hd and loot.hd[i]
+			if type(hd) ~= "string" then hd = nil end
+			tinsert(out, { id = ids[i], rate = r, shared = hasBit(fl, 1) or nil, note = note, tr = tr, tier = tr and P.TierText(tr) or nil, hdr = hd })
 		end
 	end
 end
@@ -509,8 +677,61 @@ function P.RepRows(pg)
 	return out
 end
 
+-- ---- metiers (D.craft) : listes visibles sur le profil
+function P.Crafts()
+	local out = {}
+	local d = P.Data()
+	if not d or type(d.craft) ~= "table" or type(d.craftorder) ~= "table" then return out end
+	local fr = lang() == "fr"
+	for i = 1, getn(d.craftorder) do
+		local key = d.craftorder[i]
+		local pr = d.craft[key]
+		if type(pr) == "table" then
+			tinsert(out, { key = key, name = (fr and pr.f) or pr.n or key })
+		end
+	end
+	return out
+end
+
+function P.CraftCats(key)
+	local out = {}
+	local d = P.Data()
+	local pr = d and d.craft and d.craft[key]
+	if type(pr) ~= "table" then return out end
+	local _, bit = P.Profile()
+	local fr = lang() == "fr"
+	for i = 1, getn(pr.cat) do
+		local c = pr.cat[i]
+		if vis(c.m, bit) then tinsert(out, { name = (fr and c.f) or c.n, index = i, key = key }) end
+	end
+	return out
+end
+
+-- Recettes : { id (objet cree, nil pour un enchantement), name, skill, reag = { id, quantite, ... } }, par niveau croissant
+function P.CraftRows(key, index)
+	local out = {}
+	local d = P.Data()
+	local pr = d and d.craft and d.craft[key]
+	local c = type(pr) == "table" and pr.cat[index]
+	if not c then return out end
+	local _, bit = P.Profile()
+	for i = 1, getn(c.r) do
+		local r = c.r[i]
+		if vis(r[3], bit) then
+			local reag = {}
+			for k = 5, getn(r) do tinsert(reag, r[k]) end
+			tinsert(out, { id = r[1] > 0 and r[1] or nil, name = r[4] or nil, skill = r[2], reag = reag, pos = i })
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.skill ~= b.skill then return a.skill < b.skill end
+		return a.pos < b.pos
+	end)
+	return out
+end
+
 -- Familles de sets (menus de sets par classe : D.sets) visibles pour le profil, dans l'ordre d'affichage
-P.SETFAM = { "T0Set", "T1Set", "T1VPSet", "T2Set", "T35Set", "T3Set", "ZGSet", "AQ20Set", "AQ40Set" }
+P.SETFAM = { "T0Set", "T1Set", "T1VPSet", "T2Set", "T35Set", "T3Set", "ZGSet", "AQ20Set", "AQ40Set", "PVPSet", "PVPGear" }
 
 -- Une famille de sets citee par des menus de boss (sm) n'est montree que si l'un de ces menus est visible sur le profil
 -- (ex. les sets "Tier 1 (V+)" ne concernent que Vanilla Plus). Une famille que aucun boss ne cite reste visible.
@@ -1205,7 +1426,8 @@ function M.DoSearch(text)
 	M.res = res
 	M.pending = nil
 	M.selQuest = nil
-	text = slower(text or "")
+	local term, linkId = M.SearchTerm(text)
+	text = slower(term)
 	if slen(text) < 2 then
 		M.off.res = 0
 		if M.win then M.Paint() end
@@ -1216,6 +1438,13 @@ function M.DoSearch(text)
 	M.more = false
 	local num = tonumber(text)
 	if num and num ~= floor(num) then num = nil end
+	num = linkId or num
+	-- ressources en tete : ou la ramasser / qui la lache
+	if (slen(text) >= 3 or linkId) and M.QuestsReady() then
+		local list, more = M.FindResources(text, linkId, cap)
+		for i = 1, getn(list) do tinsert(res, list[i]) end
+		if more then M.more = true end
+	end
 	if ix then
 		local seen = {}
 		for i = 1, ix.n do
@@ -1407,33 +1636,73 @@ M.pin = nil                   -- quete epinglee (enregistrement resolu)
 M.pinRefreshes = 0
 M.moved = false               -- vrai quand NOUS avons change la zone de la carte (a remettre sur la zone du joueur a la fermeture)
 
--- nom de zone comparable : minuscules, sans espaces autour ("Northwind " de pfQuest)
+-- Nom de zone comparable : minuscules, sans accents ni apostrophe typographique, sans espaces autour ("Northwind " de pfQuest).
+-- Les donnees sont en ASCII. Le client francais ecrit les accents en UTF-8, parfois l'apostrophe en typographique (U+2019 / U+2018),
+-- et certains clients ecrivent les noms francais sans accents.
+local ZFOLD = {
+	{ "\195[\160-\165\128-\133]", "a" }, { "\195\167", "c" }, { "\195[\168-\171\136-\139]", "e" },
+	{ "\195[\172-\175\140-\143]", "i" }, { "\195[\178-\182\146-\150]", "o" }, { "\195[\185-\188\153-\156]", "u" },
+	{ "\226\128[\152\153]", "'" },
+}
 local function normName(s)
 	if type(s) ~= "string" then return "" end
 	s = slower(s)
-	-- le client francais ecrit l'apostrophe en typographique (U+2019 / U+2018), les donnees en ASCII
-	s = string.gsub(s, "\226\128[\152\153]", "'")
+	if string.find(s, "[\128-\255]") then
+		for i = 1, getn(ZFOLD) do s = string.gsub(s, ZFOLD[i][1], ZFOLD[i][2]) end
+	end
 	local _, _, t = sfind(s, "^%s*(.-)%s*$")
 	return t or s
 end
 
--- Index des cartes du client : nom normalise -> { c, z } (une fois par session ; jamais memorise tant que le client ne liste rien)
+-- Nom ecrit par le client -> nom sans son suffixe, et nom entre parentheses de ce suffixe ; nil sans parentheses.
+-- Le client francais ajoute souvent le nom anglais : "Les Paluns (Wetlands)", "Sombrivage (Darkshore)", "Orneval (Ashenvale)" ;
+-- d'autres zones gardent leur nom anglais ("Ashenvale", "Undercity", "Thunder Bluff"). Les donnees, elles, n'ont que le nom
+-- francais sans suffixe (quand il existe) et le nom anglais : sans ce decoupage, 21 zones de leveling sur 46 n'avaient jamais de carte.
+local function splitName(s)
+	local _, _, base, alt = sfind(s, "^(.-)%s*%((.-)%)%s*$")
+	return base, alt
+end
+
+-- Cle d'un nom de zone pour le reste de l'addon (meme regle que les epingles) : le nom sans le suffixe "(anglais)"
+function M.ZoneKey(s)
+	local full = normName(s)
+	local base = splitName(full)
+	return base or full
+end
+
+-- Index des cartes du client : nom normalise -> { c, z } (une fois par session ; jamais memorise tant que le client ne liste rien).
+-- Chaque zone du client est indexee par son nom complet et par son nom sans suffixe ; en seconde passe seulement, si le nom n'est pas
+-- deja pris, par le nom anglais du suffixe (une zone sans nom francais dans les donnees est ainsi retrouvee : "Orneval (Ashenvale)").
+-- Un vrai nom de zone l'emporte donc toujours sur le suffixe d'une autre.
 function M.MapIndex()
 	if M.mapIdx then return M.mapIdx end
 	local gc, gz = glob("GetMapContinents"), glob("GetMapZones")
 	if not gc or not gz then return nil end
 	local idx, n = {}, 0
 	local conts = { gc() }
-	for c = 1, getn(conts) do
+	local function add(key, c, z)
+		if key and key ~= "" and not idx[key] then
+			idx[key] = { c = c, z = z }
+			n = n + 1
+		end
+	end
+	local function index(c, suffixOnly)
 		local zs = { gz(c) }
 		for z = 1, getn(zs) do
-			local key = normName(zs[z])
-			if key ~= "" and not idx[key] then
-				idx[key] = { c = c, z = z }
-				n = n + 1
+			local full = normName(zs[z])
+			local base, alt = splitName(full)
+			if suffixOnly then
+				add(alt, c, z)
+			elseif base then
+				add(base, c, z)
+				add(full, c, z)
+			else
+				add(full, c, z)
 			end
 		end
 	end
+	for c = 1, getn(conts) do index(c, false) end
+	for c = 1, getn(conts) do index(c, true) end
 	if n == 0 then return nil end
 	M.mapIdx = idx
 	return idx
@@ -1446,12 +1715,72 @@ function M.MapCur()
 	return gc(), gz()
 end
 
--- Retrouve la carte d'une zone par son nom (anglais, puis francais). true / false memorises ; nil = le client ne liste aucune carte (rien memorise).
+-- Numero de zone des donnees -> nom interne de la carte (GetMapInfo), identique dans toutes les langues. Zones vanilla seulement :
+-- les zones ajoutees par Turtle restent reconnues par leur nom.
+M.MAPFILE = {
+	[1] = "DunMorogh", [3] = "Badlands", [4] = "BlastedLands", [8] = "SwampOfSorrows", [10] = "Duskwood", [11] = "Wetlands",
+	[12] = "Elwynn", [14] = "Durotar", [15] = "Dustwallow", [16] = "Aszhara", [17] = "Barrens", [28] = "WesternPlaguelands",
+	[33] = "Stranglethorn", [36] = "Alterac", [38] = "LochModan", [40] = "Westfall", [41] = "DeadwindPass", [44] = "Redridge",
+	[45] = "Arathi", [46] = "BurningSteppes", [47] = "Hinterlands", [51] = "SearingGorge", [85] = "Tirisfal", [130] = "Silverpine",
+	[139] = "EasternPlaguelands", [141] = "Teldrassil", [148] = "Darkshore", [215] = "Mulgore", [267] = "Hilsbrad",
+	[331] = "Ashenvale", [357] = "Feralas", [361] = "Felwood", [400] = "ThousandNeedles", [405] = "Desolace",
+	[406] = "StonetalonMountains", [440] = "Tanaris", [490] = "UngoroCrater", [493] = "Moonglade", [618] = "Winterspring",
+	[1377] = "Silithus", [1497] = "Undercity", [1519] = "Stormwind", [1537] = "Ironforge", [1637] = "Ogrimmar",
+	[1638] = "ThunderBluff", [1657] = "Darnassis",
+	-- zones ajoutees par Turtle / Octo (WorldMapArea.dbc du client)
+	[409] = "Lapidis", [4012] = "ScarletEnclave", [5024] = "Icepoint", [5225] = "ThalassianHighlands", [5536] = "BlackstoneIsland",
+	[5581] = "Northwind", [5602] = "GrimReaches", [5642] = "Moonwhisper",
+}
+
+-- Index nom interne -> { c, z }. Il faut afficher chaque carte pour lire son nom : fait une seule fois, et seulement si un nom de zone
+-- n'a pas ete reconnu ; la carte affichee avant est remise ensuite. nil si l'API manque.
+function M.MapFiles()
+	if M.mapFiles then return M.mapFiles end
+	local gc, gz, info = glob("GetMapContinents"), glob("GetMapZones"), glob("GetMapInfo")
+	local zoom = glob("SetMapZoom")
+	if not gc or not gz or not info or not zoom then return nil end
+	local pc, pz = M.MapCur()
+	local idx, n = {}, 0
+	local conts = { gc() }
+	M.mapping = true              -- SetMapZoom previent d'autres gestionnaires : pas de second balayage pendant celui-ci
+	for c = 1, getn(conts) do
+		local zs = { gz(c) }
+		for z = 1, getn(zs) do
+			zoom(c, z)
+			local file = info()
+			if file then
+				idx[file] = { c = c, z = z }
+				n = n + 1
+			end
+		end
+	end
+	local wm, here = glob("WorldMapFrame"), glob("SetMapToCurrentZone")
+	if pz and pz > 0 then
+		zoom(pc, pz)
+	elseif here and not (wm and wm:IsShown()) then
+		here()
+	elseif pc then
+		zoom(pc)
+	end
+	M.mapping = nil
+	if n == 0 then return nil end
+	M.mapFiles = idx
+	return idx
+end
+
+-- Retrouve la carte d'une zone par son nom (anglais, puis francais), sinon par son nom interne. true / false memorises ; nil = le client
+-- ne liste aucune carte (rien memorise).
 function M.PinResolve(g)
 	if g.res ~= nil then return g.res end
 	local idx = M.MapIndex()
 	if not idx then return nil end
 	local e = idx[normName(g.en)] or (g.fr and idx[normName(g.fr)]) or nil
+	if not e then
+		local file = g.zid and M.MAPFILE[g.zid]
+		if file and M.mapping then return nil end     -- balayage en cours : rien memorise
+		local files = file and M.MapFiles()
+		e = files and files[file] or nil
+	end
 	if e then
 		g.c, g.z = e.c, e.z
 		g.res = true
@@ -1532,6 +1861,7 @@ function M.PinClean(rec)
 		if i > 16 then break end
 		if type(z) == "table" and type(z.en) == "string" and z.en ~= "" then
 			local g = { en = z.en, fr = type(z.fr) == "string" and z.fr or nil, map = (z.map == 1 or z.map == 2) and z.map or nil, pins = {} }
+			g.zid = type(z.zid) == "number" and z.zid or nil     -- la minicarte en a besoin (taille de la zone)
 			if g.map and type(z.pins) == "table" then
 				for k = 1, getn(z.pins) do
 					local p = z.pins[k]
@@ -1621,7 +1951,7 @@ function M.PaintIcon(p, d, vk)
 			p.tex:SetVertexColor(lv, lv, lv, 1)
 			if p.tex.SetDesaturated then p.tex:SetDesaturated(1) end
 		else
-			p.tex:SetVertexColor(1, 1, 1, 1)
+			p.tex:SetVertexColor(1, 1, 1, 1)   -- style:ok teinte neutre d'une icone peinte
 			if p.tex.SetDesaturated then p.tex:SetDesaturated(nil) end
 		end
 	end
@@ -1693,6 +2023,7 @@ function M.PinEnter(p)
 	if d.lines then
 		for i = 1, getn(d.lines) do tt:AddLine(d.lines[i], T.c.text[1], T.c.text[2], T.c.text[3]) end
 	end
+	if p.useGame ~= true and M.pin and rec == M.pin then tt:AddLine(L("msg.codex.pin.clickhint"), T.c.dim[1], T.c.dim[2], T.c.dim[3]) end
 	tt:Show()
 end
 
@@ -1704,7 +2035,8 @@ end
 
 -- ---- fenetre des quetes d'une epingle
 M.POP_ROWS = 8
-M.POP_W = 250
+M.POP_W = 300
+M.POP_ACTS = 7       -- lignes d'action : retirer l'epingle, masquer de la carte, reafficher
 
 -- Noms d'une liste de references { kind, id } : "A, B, C" (4 au plus)
 local function refNames(list)
@@ -1789,6 +2121,14 @@ function M.PopBuild()
 		r:Hide()
 		f.rows[i] = r
 	end
+	f.acts = {}
+	for i = 1, M.POP_ACTS do
+		local b = T.Button(f, "", M.POP_W - 12, 18, function() M.PopAct(this) end)
+		b.label:SetWidth(M.POP_W - 20)
+		b.label:SetHeight(12)
+		b:Hide()
+		f.acts[i] = b
+	end
 	f:Hide()
 	M.pop = f
 	return f
@@ -1809,9 +2149,55 @@ function M.PopPick(r, button)
 	if e and e.id and e.id >= 0 then M.PinQuest(e.id) end
 end
 
--- Clic gauche sur une epingle : la liste de ses quetes ; clic droit : ferme la liste
+function M.PopAct(b)
+	local act = b.act
+	M.PopClose()
+	if not act then return end
+	local Q = SUI.QuestTrack
+	if act.what == "unpin" then
+		M.PinOff()
+	elseif act.what == "mask" and Q then
+		if M.pin and M.pin.id == act.id then M.PinOff(true) end
+		Q.MaskQuest(act.id, true)
+		SUI.Print(L("msg.codex.pop.masked", act.title))
+	elseif act.what == "unmask" and Q then
+		Q.MaskClear()
+		SUI.Print(L("msg.questtrack.unmasked"))
+	end
+	if M.win and M.win.f and M.win.f:IsShown() then M.Paint() end
+end
+
+-- Ce qu'on propose sous la liste d'une epingle : retirer l'epingle posee, masquer ses quetes, tout reafficher
+function M.PopActions(p)
+	local out = {}
+	local list = p.entries
+	local mine = M.pin ~= nil and p.rec == M.pin
+	if M.pin and not mine then
+		for i = 1, list and getn(list) or 0 do
+			if list[i].id == M.pin.id then mine = true end
+		end
+	end
+	if mine then tinsert(out, { what = "unpin", text = L("msg.codex.pin.btnoff") }) end
+	local Q = SUI.QuestTrack
+	if Q and Q.on and Q.MaskQuest then
+		local n = 0
+		for i = 1, list and getn(list) or 0 do
+			local e = list[i]
+			if e.id and e.id >= 0 and not e.place and n < M.POP_ACTS - 2 then
+				n = n + 1
+				local title = e.title or ("#" .. tostring(e.id))
+				tinsert(out, { what = "mask", id = e.id, title = title, text = L("msg.codex.pop.mask", title) })
+			end
+		end
+		if list and Q.MaskCount() > 0 then tinsert(out, { what = "unmask", text = L("msg.codex.pop.unmask", Q.MaskCount()) }) end
+	end
+	return out
+end
+
+-- Clic gauche sur une epingle : la liste de ses quetes et les actions ; clic droit : ferme la liste
 function M.PinClick(p, button)
-	if button == "RightButton" or not p.entries then
+	local mine = M.pin ~= nil and p.rec == M.pin
+	if button == "RightButton" or not (p.entries or mine) then
 		M.PopClose()
 		return
 	end
@@ -1821,10 +2207,14 @@ function M.PinClick(p, button)
 	end
 	local f = M.PopBuild()
 	if not f then return end
-	local list = p.entries
+	local list = p.entries or {}
 	local n = getn(list)
 	local shownN = n > M.POP_ROWS and M.POP_ROWS or n
-	f.head:SetText(p.data and p.data.head or L("msg.codex.pop.head", n))
+	if p.entries then
+		f.head:SetText(p.data and p.data.head or L("msg.codex.pop.head", n))
+	else
+		f.head:SetText(p.rec.t)      -- ressource ou monstre epingle : pas de liste, seulement l'action
+	end
 	for i = 1, M.POP_ROWS do
 		local r = f.rows[i]
 		local e = list[i]
@@ -1837,7 +2227,25 @@ function M.PinClick(p, button)
 			r:Hide()
 		end
 	end
-	f:SetHeight(30 + shownN * 17)
+	local acts = M.PopActions(p)
+	local top = 22 + shownN * 17 + 3
+	local na = 0
+	for i = 1, M.POP_ACTS do
+		local b = f.acts[i]
+		local a = acts[i]
+		if a then
+			na = na + 1
+			b.act = a
+			T.SetButtonText(b, a.text)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -top - (i - 1) * 20)
+			b:Show()
+		else
+			b.act = nil
+			b:Hide()
+		end
+	end
+	f:SetHeight(30 + shownN * 17 + (na > 0 and (na * 20 + 3) or 0))
 	f:ClearAllPoints()
 	local btn = glob("WorldMapButton")
 	local x = p:GetCenter()
@@ -2186,11 +2594,18 @@ function M.PinNext()
 end
 
 -- Epingle l'enregistrement rec (remplace la quete precedente)
+local function miniChanged()
+	local Q = SUI.QuestTrack
+	if Q and Q.PinChanged then Q.PinChanged() end
+end
+
 function M.PinSet(rec)
 	M.PinHideAll()
 	M.pin = rec
+	if rec.id and rec.id >= 0 and SUI.QuestTrack and SUI.QuestTrack.MaskQuest then SUI.QuestTrack.MaskQuest(rec.id, false) end
 	M.PinStore(M.PinClean(rec))
 	M.PinStart()
+	miniChanged()
 end
 
 -- Efface l'epingle (silent : sans message). La carte est remise sur la zone du joueur si elle est fermee, sinon a sa fermeture.
@@ -2199,6 +2614,7 @@ function M.PinOff(silent)
 	M.pin = nil
 	M.PinStore(nil)
 	M.PinHideAll()
+	miniChanged()
 	local wm = glob("WorldMapFrame")
 	if M.moved and not (wm and wm:IsShown()) then M.PinMapClosed() end
 	if provCount() > 0 then M.PinOnMapEvent() else M.PinStop(false) end
@@ -2244,6 +2660,56 @@ function M.PinQuest(id)
 	else
 		M.PinShow(first)
 	end
+	return true
+end
+
+-- Ressource : sources et zones dans la discussion, puis epingles sur la carte.
+function M.PinResource(id)
+	if not M.on then
+		SUI.Print(L("msg.codex.off"))
+		return false
+	end
+	if not M.PinQuestsReady() then return false end
+	local md = P.Mobs()
+	if not md or type(md.it) ~= "table" then
+		SUI.Print(L("msg.codex.mob.nodata"))
+		return false
+	end
+	local name = P.ResName(md.it, id) or M.ItemName(id)
+	local zones, how = M.ResZones(md, id)
+	if not zones or not zones[1] then
+		local only = M.DropLine(id, 3)
+		if only then SUI.Print(L("msg.codex.res.dropped", name, only)) else SUI.Print(L("msg.codex.res.none", name)) end
+		return false
+	end
+	if how == "ground" then SUI.Print(L("msg.codex.res.onground", name, M.ResZoneText(zones, 4))) end
+	local drop = M.DropLine(id, 3)
+	if drop then SUI.Print(L("msg.codex.res.dropped", name, drop)) end
+	local rec = { id = -(1000000 + id), t = name, n = 0, zones = {} }
+	for i = 1, getn(zones) do
+		if i > 16 then break end
+		local gr = zones[i]
+		local en, fr = P.ZoneBoth(gr.zone)
+		local g = { en = en or ("#" .. tostring(gr.zone)), fr = fr, map = P.ZoneMap(gr.zone), zid = gr.zone, n = getn(gr.pins), pins = {} }
+		for k = 1, getn(gr.pins) do
+			if k > M.PIN_MAX then break end
+			tinsert(g.pins, gr.pins[k])
+		end
+		rec.n = rec.n + g.n
+		tinsert(rec.zones, g)
+	end
+	local first = nil
+	for i = 1, getn(rec.zones) do
+		if not first and M.PinUsable(rec.zones[i]) then first = rec.zones[i] end
+	end
+	if not first then
+		SUI.Print(L("msg.codex.pin.nomapall", rec.t, M.PinZoneList(rec)))
+		return false
+	end
+	M.PinSet(rec)
+	SUI.Print(L("msg.codex.pin.done", rec.t, M.PinZoneList(rec)))
+	SUI.Print(L("msg.codex.pin.minihint"))
+	if not SUI.InCombat() then M.PinShow(first) end
 	return true
 end
 
@@ -2393,13 +2859,20 @@ function M.PinRestore()
 	if rec then
 		M.pin = rec
 		M.PinStart()
+		miniChanged()
 	end
 end
 
 -- Bouton "Epingler" de la fenetre : la quete choisie dans la liste des resultats
 function M.OnPinButton()
 	local id = M.selQuest
-	if not id then return end
+	if not id then
+		if M.tab == "search" and M.pin then
+			M.PinOff()
+			M.Paint()
+		end
+		return
+	end
 	if M.pin and M.pin.id == id then M.PinOff() else M.PinQuest(id) end
 	M.Paint()
 end
@@ -2434,8 +2907,9 @@ function M.PaintPin()
 			w.pin:SetPoint("TOPLEFT", w.f, "TOPLEFT", M.W - 12 - 128, -38)
 		end
 	end
-	if show and M.selQuest then
-		local label = L((M.pin and M.pin.id == M.selQuest) and "msg.codex.pin.btnoff" or "msg.codex.pin.btn")
+	local unpin = search and not M.selQuest and M.pin ~= nil
+	if (show and M.selQuest) or unpin then
+		local label = L((unpin or (M.pin and M.pin.id == M.selQuest)) and "msg.codex.pin.btnoff" or "msg.codex.pin.btn")
 		if w.pin.shownText ~= label then
 			w.pin.shownText = label
 			T.SetButtonText(w.pin, label)
@@ -2551,7 +3025,33 @@ function M.SelectSetCls(i)
 	M.sel.scls = c and i or nil
 	M.sel.sitem = nil
 	M.off.sitem = 0
-	M.setItems = c and M.SetGroups(P.RepRows(c.pg)) or {}
+	local fam = M.SetFams()[M.sel.sfam or 0]
+	local rows = c and P.RepRows(c.pg) or {}
+	if fam and (fam.key == "PVPSet" or fam.key == "PVPGear") then
+		M.setItems = M.PvpGroups(rows)
+	else
+		M.setItems = M.SetGroups(rows)
+	end
+end
+
+-- Sets JcJ : ordre de la page, un en-tete a chaque titre de la page (camp, set) ou quand le premier mot du nom change (Combatant's, Partisan's...) ; le rang va a droite
+function M.PvpGroups(rows)
+	local out, prev = {}, nil
+	for i = 1, getn(rows) do
+		local r = rows[i]
+		local nm = M.ItemName(r.id)
+		local sp = nm and string.find(nm, " ", 1, true)
+		local w = sp and string.sub(nm, 1, sp - 1)
+		if r.hdr then
+			tinsert(out, { hdr = "-- " .. r.hdr .. " --" })
+		elseif w and prev and w ~= prev and getn(rows) > 8 then
+			tinsert(out, { hdr = "-- " .. w .. " --" })
+		end
+		if w then prev = w end
+		r.rk = r.note
+		tinsert(out, r)
+	end
+	return out
 end
 
 -- Une page de set peut melanger plusieurs versions du meme set (T2 : vanilla + variantes Turtle). Les pieces sont coupees en groupes
@@ -2611,7 +3111,7 @@ function M.SetGroups(rows)
 	if getn(order) < 2 then return rows end
 	local rank = {}
 	for i = 1, n do rank[rows[i].id] = idx[map[grp[rows[i].id]]] end
-	-- nom d'un groupe : premier mot partagé par au moins 4 pieces (Lightforge, Soulforge...), sinon Version n ; noms tous differents ou retour aux numeros
+	-- nom d'un groupe : premier mot partage par au moins 4 pieces (Lightforge, Soulforge...), sinon Version n ; noms tous differents ou retour aux numeros
 	local names, same = {}, false
 	for g = 1, getn(order) do
 		local cnt = {}
@@ -2641,6 +3141,133 @@ function M.SetGroups(rows)
 	return out
 end
 
+-- ---------------------------------------------------------------- onglet Metiers : metier, categorie, recettes
+function M.Crafts()
+	if not M.crafts or getn(M.crafts) == 0 then M.crafts = P.Crafts() end
+	return M.crafts
+end
+
+function M.SelectProf(i)
+	local pr = M.Crafts()[i]
+	M.sel.cprof = pr and i or nil
+	M.craftCats = pr and P.CraftCats(pr.key) or {}
+	M.off.ccat = 0
+	M.SelectCraftCat(1)
+end
+
+function M.SelectCraftCat(i)
+	local c = M.craftCats and M.craftCats[i]
+	M.sel.ccat = c and i or nil
+	M.sel.crec = nil
+	M.off.crec = 0
+	M.craftRows = c and P.CraftRows(c.key, c.index) or {}
+end
+
+-- Nom d'une recette : celui de l'objet cree, sinon celui de l'enchantement
+function M.RecipeTitle(r)
+	if r.id then return M.ItemName(r.id) end
+	return r.name or "?"
+end
+
+-- Qui connait la recette (memoire du module "crafts" : nom anglais, celui du client anglais)
+function M.CraftWho(r)
+	local Cr = SUI.Crafts
+	local pr = M.Crafts()[M.sel.cprof or 0]
+	if not Cr or not Cr.on or not Cr.Who or not pr then return nil, nil end
+	local d = P.Data()
+	local en = r.id and d and d.en.i[r.id] or r.name
+	if not en then return nil, nil end
+	return Cr.Who(pr.key, en)
+end
+
+-- Effet des enchantements classiques (valeurs Vanilla ; cle = emplacement - nom, sans le mot Enchant)
+M.ENCHFX = {
+	["Bracer - Minor Health"] = "+5 Health", ["Bracer - Minor Deflect"] = "+1 Defense", ["Bracer - Minor Stamina"] = "+1 Stamina",
+	["Bracer - Minor Spirit"] = "+1 Spirit", ["Bracer - Minor Agility"] = "+1 Agility", ["Bracer - Minor Strength"] = "+1 Strength",
+	["Bracer - Lesser Spirit"] = "+3 Spirit", ["Bracer - Lesser Stamina"] = "+3 Stamina", ["Bracer - Lesser Strength"] = "+3 Strength",
+	["Bracer - Lesser Intellect"] = "+3 Intellect", ["Bracer - Lesser Deflection"] = "+2 Defense", ["Bracer - Spirit"] = "+5 Spirit",
+	["Bracer - Stamina"] = "+5 Stamina", ["Bracer - Strength"] = "+5 Strength", ["Bracer - Intellect"] = "+5 Intellect",
+	["Bracer - Greater Spirit"] = "+7 Spirit", ["Bracer - Greater Strength"] = "+7 Strength", ["Bracer - Greater Stamina"] = "+7 Stamina",
+	["Bracer - Greater Intellect"] = "+7 Intellect", ["Bracer - Deflection"] = "+3 Defense", ["Bracer - Superior Spirit"] = "+9 Spirit",
+	["Bracer - Superior Strength"] = "+9 Strength", ["Bracer - Superior Stamina"] = "+9 Stamina", ["Bracer - Mana Regeneration"] = "+4 Mana per 5 sec",
+	["Bracer - Healing Power"] = "+24 Healing",
+	["Chest - Minor Health"] = "+5 Health", ["Chest - Minor Mana"] = "+5 Mana", ["Chest - Minor Absorption"] = "Absorbs 1 damage per hit",
+	["Chest - Lesser Health"] = "+15 Health", ["Chest - Lesser Mana"] = "+20 Mana", ["Chest - Health"] = "+25 Health", ["Chest - Lesser Absorption"] = "Absorbs 2 damage per hit",
+	["Chest - Mana"] = "+30 Mana", ["Chest - Minor Stats"] = "+1 to all stats", ["Chest - Greater Health"] = "+35 Health", ["Chest - Greater Mana"] = "+65 Mana",
+	["Chest - Lesser Stats"] = "+2 to all stats", ["Chest - Superior Health"] = "+50 Health", ["Chest - Superior Mana"] = "+100 Mana",
+	["Chest - Stats"] = "+3 to all stats", ["Chest - Major Health"] = "+100 Health", ["Chest - Major Mana"] = "+150 Mana", ["Chest - Greater Stats"] = "+4 to all stats",
+	["Cloak - Minor Resistance"] = "+1 to all resistances", ["Cloak - Minor Protection"] = "+10 Armor", ["Cloak - Minor Agility"] = "+1 Agility",
+	["Cloak - Lesser Protection"] = "+20 Armor", ["Cloak - Lesser Fire Resistance"] = "+5 Fire resistance", ["Cloak - Lesser Shadow Resistance"] = "+10 Shadow resistance",
+	["Cloak - Defense"] = "+30 Armor", ["Cloak - Resistance"] = "+3 to all resistances", ["Cloak - Greater Defense"] = "+50 Armor", ["Cloak - Lesser Agility"] = "+3 Agility",
+	["Cloak - Superior Defense"] = "+70 Armor", ["Cloak - Greater Resistance"] = "+5 to all resistances", ["Cloak - Dodge"] = "+1% Dodge",
+	["Cloak - Subtlety"] = "Reduces threat by 2%", ["Cloak - Stealth"] = "Increases your stealth level",
+	["Cloak - Greater Fire Resistance"] = "+15 Fire resistance", ["Cloak - Greater Nature Resistance"] = "+15 Nature resistance",
+	["Cloak - Greater Shadow Resistance"] = "+15 Shadow resistance", ["Cloak - Greater Arcane Resistance"] = "+15 Arcane resistance",
+	["Gloves - Fishing"] = "+2 Fishing", ["Gloves - Herbalism"] = "+2 Herbalism", ["Gloves - Mining"] = "+2 Mining", ["Gloves - Skinning"] = "+2 Skinning",
+	["Gloves - Advanced Herbalism"] = "+5 Herbalism", ["Gloves - Advanced Mining"] = "+5 Mining", ["Gloves - Agility"] = "+5 Agility",
+	["Gloves - Strength"] = "+5 Strength", ["Gloves - Greater Strength"] = "+7 Strength", ["Gloves - Greater Agility"] = "+7 Agility",
+	["Gloves - Superior Agility"] = "+15 Agility", ["Gloves - Minor Haste"] = "+1% attack speed", ["Gloves - Riding Skill"] = "+2% mount speed",
+	["Gloves - Fire Power"] = "+20 Fire damage", ["Gloves - Frost Power"] = "+20 Frost damage", ["Gloves - Shadow Power"] = "+20 Shadow damage",
+	["Gloves - Healing Power"] = "+30 Healing", ["Gloves - Threat"] = "Increases threat by 2%",
+	["Boots - Minor Agility"] = "+1 Agility", ["Boots - Minor Stamina"] = "+1 Stamina", ["Boots - Lesser Agility"] = "+3 Agility",
+	["Boots - Lesser Stamina"] = "+3 Stamina", ["Boots - Lesser Spirit"] = "+3 Spirit", ["Boots - Stamina"] = "+5 Stamina", ["Boots - Agility"] = "+5 Agility",
+	["Boots - Spirit"] = "+5 Spirit", ["Boots - Greater Stamina"] = "+7 Stamina", ["Boots - Greater Agility"] = "+7 Agility", ["Boots - Minor Speed"] = "+8% run speed",
+	["2H Weapon - Minor Impact"] = "+2 Damage", ["2H Weapon - Lesser Impact"] = "+3 Damage", ["2H Weapon - Impact"] = "+4 Damage",
+	["2H Weapon - Greater Impact"] = "+5 Damage", ["2H Weapon - Superior Impact"] = "+7 Damage", ["2H Weapon - Agility"] = "+25 Agility",
+	["2H Weapon - Major Intellect"] = "+9 Intellect", ["2H Weapon - Major Spirit"] = "+9 Spirit", ["2H Weapon - Minor Intellect"] = "+3 Intellect",
+	["Weapon - Minor Striking"] = "+1 Damage", ["Weapon - Lesser Striking"] = "+2 Damage", ["Weapon - Striking"] = "+3 Damage",
+	["Weapon - Greater Striking"] = "+4 Damage", ["Weapon - Superior Striking"] = "+5 Damage", ["Weapon - Minor Beastslayer"] = "+2 Damage vs beasts",
+	["Weapon - Lesser Beastslayer"] = "+6 Damage vs beasts", ["Weapon - Lesser Elemental Slayer"] = "+6 Damage vs elementals",
+	["Weapon - Winter's Might"] = "+7 Frost spell damage",
+	["Weapon - Fiery Weapon"] = "Chance to deal fire damage on hit", ["Weapon - Icy Chill"] = "Chance to slow the target",
+	["Weapon - Unholy Weapon"] = "Chance to deal shadow damage and drain strength", ["Weapon - Crusader"] = "Chance to heal 75 and +100 Strength for 15 sec",
+	["Weapon - Lifestealing"] = "Chance to drain 30 life from the target", ["Weapon - Mighty Intellect"] = "+22 Intellect", ["Weapon - Mighty Spirit"] = "+20 Spirit",
+	["Weapon - Spell Power"] = "+30 Spell damage", ["Weapon - Healing Power"] = "+55 Healing", ["Weapon - Agility"] = "+15 Agility", ["Weapon - Strength"] = "+15 Strength",
+	["Shield - Minor Stamina"] = "+1 Stamina", ["Shield - Lesser Protection"] = "+20 Armor", ["Shield - Lesser Spirit"] = "+3 Spirit",
+	["Shield - Lesser Stamina"] = "+3 Stamina", ["Shield - Spirit"] = "+5 Spirit", ["Shield - Stamina"] = "+5 Stamina", ["Shield - Lesser Block"] = "+2% Block chance",
+	["Shield - Frost Resistance"] = "+8 Frost resistance", ["Shield - Greater Spirit"] = "+7 Spirit", ["Shield - Greater Stamina"] = "+7 Stamina",
+}
+
+function M.EnchantFx(name)
+	if not name then return nil end
+	local k = string.gsub(name, "%s+", " ")
+	k = string.gsub(k, "^Enchant ", "")
+	return M.ENCHFX[k]
+end
+
+function M.CraftTip(b, r)
+	GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+	if r.id and GetItemInfo and GetItemInfo(r.id) then
+		GameTooltip:SetHyperlink("item:" .. r.id .. ":0:0:0")
+	else
+		GameTooltip:SetText(M.RecipeTitle(r))
+	end
+	local c = T.c.dim
+	local fx = (not r.id) and M.EnchantFx(r.name)
+	if fx and not string.find(fx, "?", 1, true) then
+		local g = T.c.good
+		GameTooltip:AddLine(fx, g[1], g[2], g[3], 1)
+	end
+	if r.skill > 0 then GameTooltip:AddLine(L("msg.codex.craft.skill", r.skill), c[1], c[2], c[3]) end
+	if r.reag[1] then
+		GameTooltip:AddLine(L("msg.codex.craft.reag"), c[1], c[2], c[3])
+		local t = T.c.text
+		for k = 1, getn(r.reag), 2 do
+			GameTooltip:AddLine("  " .. r.reag[k + 1] .. " x " .. M.ItemName(r.reag[k]), t[1], t[2], t[3])
+		end
+	end
+	local known, missing = M.CraftWho(r)
+	if known and getn(known) > 0 then
+		local g = T.c.good
+		GameTooltip:AddLine(L("msg.codex.craft.known", table.concat(known, ", ")), g[1], g[2], g[3], 1)
+	end
+	if missing and getn(missing) > 0 then
+		local w = T.c.warn
+		GameTooltip:AddLine(L("msg.codex.craft.missing", table.concat(missing, ", ")), w[1], w[2], w[3], 1)
+	end
+	GameTooltip:Show()
+end
+
 function M.HomeGo(act, arg)
 	if act == "cat" then
 		M.GoCat(arg)
@@ -2652,13 +3279,14 @@ end
 -- Fiches du sommaire : identifiant (textes msg.codex.home.<id>.t / .d), action, argument
 M.HOME = {
 	{ "dungeon", "cat", "dungeon" }, { "raid", "cat", "raid" }, { "world", "cat", "world" }, { "bg", "cat", "bg" },
+	{ "craft", "tab", "craft" },
 	{ "sets", "tab", "sets" }, { "rep", "tab", "rep" }, { "access", "cat", "access" }, { "search", "tab", "search" },
 }
 
 function M.HomeCard(parent, n, id, act, arg)
-	local col, row = math.floor((n - 1) / 4), (n - 1) - math.floor((n - 1) / 4) * 4
-	local b = T.Button(parent, L("msg.codex.home." .. id .. ".t"), 306, 56, function() M.HomeGo(act, arg) end)
-	b:SetPoint("TOPLEFT", parent, "TOPLEFT", 12 + col * 316, -70 - row * 66)
+	local col, row = math.floor((n - 1) / 5), (n - 1) - math.floor((n - 1) / 5) * 5
+	local b = T.Button(parent, L("msg.codex.home." .. id .. ".t"), 306, 50, function() M.HomeGo(act, arg) end)
+	b:SetPoint("TOPLEFT", parent, "TOPLEFT", 12 + col * 316, -68 - row * 54)
 	b.label:ClearAllPoints()
 	b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 10, -9)
 	b.label:SetJustifyH("LEFT")
@@ -2822,6 +3450,9 @@ end
 function M.Wheel(col, delta)
 	local count = 0
 	if col == "inst" then count = getn(M.InstView())
+	elseif col == "cprof" then count = getn(M.Crafts())
+	elseif col == "ccat" then count = getn(M.craftCats or {})
+	elseif col == "crec" then count = getn(M.craftRows or {})
 	elseif col == "sfam" then count = getn(M.SetFams())
 	elseif col == "scls" then count = getn(M.setCls or {})
 	elseif col == "sitem" then count = getn(M.setItems or {})
@@ -2838,14 +3469,24 @@ end
 
 function M.LinkItem(id)
 	if not GetItemInfo then return end
-	local _, link = GetItemInfo(id)
+	local name, link, quality = GetItemInfo(id)
 	if not link then return end
 	local ck, dress, sk = glob("IsControlKeyDown"), glob("DressUpItemLink"), glob("IsShiftKeyDown")
 	if ck and ck() and dress then
 		dress(link)
 	elseif sk and sk() then
 		local eb = glob("ChatFrameEditBox")
-		if eb and eb:IsVisible() then eb:Insert(link) end
+		if eb and eb:IsVisible() then
+			-- 1.12 : GetItemInfo renvoie "item:id:0:0:0" (lien nu) : on construit le vrai lien colore
+			if name and not string.find(link, "|H", 1, true) then
+				local qc = glob("ITEM_QUALITY_COLORS")
+				local c = type(qc) == "table" and qc[quality or 1]
+				local hex = "ffffff"
+				if c and c.r then hex = string.format("%02x%02x%02x", floor(c.r * 255 + 0.5), floor(c.g * 255 + 0.5), floor(c.b * 255 + 0.5)) end
+				link = "|cff" .. hex .. "|H" .. link .. "|h[" .. name .. "]|h|r"
+			end
+			eb:Insert(link)
+		end
 	end
 end
 
@@ -2854,7 +3495,9 @@ function M.RowEnter(b)
 	local r, g, bl = T.Accent()
 	b:SetBackdropBorderColor(r, g, bl, 1)
 	local id = b.itemId
-	if b.chainRow then
+	if b.recipe and GameTooltip then
+		M.CraftTip(b, b.recipe)
+	elseif b.chainRow then
 		M.ChainTip(b)
 	elseif id and GameTooltip then
 		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
@@ -2891,6 +3534,16 @@ function M.RowClick(b)
 	if col == "inst" then
 		local it = M.InstView()[i]
 		if it then M.SelectInst(it.fi) end
+	elseif col == "cprof" then
+		M.SelectProf(i)
+	elseif col == "ccat" then
+		M.SelectCraftCat(i)
+	elseif col == "crec" then
+		local r = M.craftRows and M.craftRows[i]
+		if r then
+			M.sel.crec = i
+			if r.id then M.LinkItem(r.id) end
+		end
 	elseif col == "sfam" then
 		M.SelectSetFam(i)
 	elseif col == "scls" then
@@ -2940,12 +3593,58 @@ function M.RowClick(b)
 		elseif r.kind == "mob" then
 			M.PinMob(r.id)
 			return
+		elseif r.kind == "res" then
+			M.PinResource(r.id)
+			return
 		else
 			M.selQuest = r.id
 			M.QuestInfo(r)
 		end
 	end
 	M.Paint()
+end
+
+-- Ligne de ressource ou de monstre : bouton "Voir sur la carte" a droite (le texte est raccourci d'autant)
+M.VIEWW = 124
+
+local function viewClick()
+	local row = this:GetParent()
+	local r = M.res[row.idx + M.off.res]
+	if not r then return end
+	M.selQuest = nil
+	if r.kind == "res" then M.PinResource(r.id) elseif r.kind == "mob" then M.PinMob(r.id) end
+	M.Paint()
+end
+
+local function viewEnter()
+	if not GameTooltip then return end
+	GameTooltip:SetOwner(this, "ANCHOR_LEFT")
+	GameTooltip:AddLine(L("msg.codex.pin.view"), T.c.text[1], T.c.text[2], T.c.text[3])
+	GameTooltip:AddLine(L("msg.codex.pin.viewtip"), T.c.dim[1], T.c.dim[2], T.c.dim[3], 1)
+	GameTooltip:Show()
+end
+
+local function viewLeave()
+	if GameTooltip then GameTooltip:Hide() end
+end
+
+function M.ViewButton(row, show)
+	if show and not row.view then
+		row.view = T.Button(row, L("msg.codex.pin.view"), M.VIEWW, M.RH - 3, viewClick)
+		row.view:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+		row.view:SetScript("OnEnter", viewEnter)
+		row.view:SetScript("OnLeave", viewLeave)
+		row.labelW = row.label:GetWidth()
+	end
+	if not row.view then return end
+	if show then
+		T.SetButtonText(row.view, L("msg.codex.pin.view"))
+		row.label:SetWidth(row.labelW - M.VIEWW - 4)
+		row.view:Show()
+	else
+		row.label:SetWidth(row.labelW)
+		row.view:Hide()
+	end
 end
 
 function M.MakeRows(parent, col, x, y, w, withIcon, withRate)
@@ -2985,6 +3684,7 @@ end
 
 local function setRow(b, text, selected, itemId, rate, shared, note, tier, tcol)
 	b.chainRow, b.chainState, b.chainJournal = nil, nil, nil
+	b.recipe = nil
 	if not text then
 		b:Hide()
 		b.itemId = nil
@@ -3028,6 +3728,8 @@ function M.PaintStatus()
 		txt = L("msg.codex.home.hint")
 	elseif M.tab == "sets" then
 		txt = L("msg.codex.sets.hint")
+	elseif M.tab == "craft" then
+		txt = L(getn(M.Crafts()) > 0 and "msg.codex.craft.hint" or "msg.codex.craft.nodata")
 	else
 		local ix = M.ix
 		if ix and not ix.done then
@@ -3126,6 +3828,7 @@ function M.PaintTabs()
 	T.SetSelected(w.tabSets, M.tab == "sets")
 	T.SetSelected(w.tabRep, M.tab == "rep")
 	T.SetSelected(w.tabSearch, M.tab == "search")
+	T.SetSelected(w.tabCraft, M.tab == "craft")
 end
 
 function M.HideLists()
@@ -3167,10 +3870,43 @@ function M.PaintSets()
 			setRow(w.rSetItem[i], it.hdr, false)
 			w.rSetItem[i].label:SetTextColor(T.c.dim[1], T.c.dim[2], T.c.dim[3], 1)
 		elseif it then
-			setRow(w.rSetItem[i], M.ItemName(it.id), it.id == M.sel.sitem, it.id, nil, it.shared, it.note, "")
+			setRow(w.rSetItem[i], M.ItemName(it.id), it.id == M.sel.sitem, it.id, nil, it.shared, it.note, it.rk or "")
 			M.QualityColor(w.rSetItem[i], it.id)
 		else
 			setRow(w.rSetItem[i], nil)
+		end
+	end
+	M.PaintTabs()
+	M.PaintPin()
+	M.PaintStatus()
+end
+
+function M.PaintCraft()
+	local w = M.win
+	M.HideLists()
+	w.cHome:Hide()
+	w.cSet:Hide()
+	w.cCraft:Show()
+	local profs = M.Crafts()
+	if not profs[M.sel.cprof or 0] and profs[1] then M.SelectProf(1) end
+	local cats, rows = M.craftCats or {}, M.craftRows or {}
+	clamp("cprof", getn(profs))
+	clamp("ccat", getn(cats))
+	clamp("crec", getn(rows))
+	for i = 1, M.NROWS do
+		local pr = profs[i + M.off.cprof]
+		setRow(w.rProf[i], pr and pr.name or nil, pr and (i + M.off.cprof) == M.sel.cprof)
+		local c = cats[i + M.off.ccat]
+		setRow(w.rCCat[i], c and c.name or nil, c and (i + M.off.ccat) == M.sel.ccat)
+		local r = rows[i + M.off.crec]
+		if r then
+			local known = M.CraftWho(r)
+			local mark = (r.skill > 0 and tostring(r.skill) or "")
+			setRow(w.rRec[i], M.RecipeTitle(r), (i + M.off.crec) == M.sel.crec, r.id, nil, nil, nil, mark, (known and getn(known) > 0) and T.c.good or nil)
+			w.rRec[i].recipe = r
+			if r.id then M.QualityColor(w.rRec[i], r.id) else w.rRec[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
+		else
+			setRow(w.rRec[i], nil)
 		end
 	end
 	M.PaintTabs()
@@ -3183,6 +3919,11 @@ function M.Paint()
 	if not w then return end
 	w.cHome:Hide()
 	w.cSet:Hide()
+	w.cCraft:Hide()
+	if M.tab == "craft" then
+		M.PaintCraft()
+		return
+	end
 	if M.tab == "home" then
 		M.PaintHome()
 		return
@@ -3256,6 +3997,8 @@ function M.Paint()
 						local rp = M.Reps()[r.boss]
 						txt = M.ItemName(r.id) .. "   -   " .. L("msg.codex.rep.entry", rp and rp.name or "?")
 					end
+				elseif r.kind == "res" then
+					txt = M.ResLine(r)
 				elseif r.kind == "mob" then
 					local lv = (r.lo and r.lo > 0) and ((r.hi and r.hi > r.lo) and (r.lo .. "-" .. r.hi) or tostring(r.lo)) or "?"
 					txt = "[" .. L("msg.codex.mob") .. "] " .. r.title .. "  (" .. sformat(L("msg.codex.level"), lv) .. ")"
@@ -3263,8 +4006,10 @@ function M.Paint()
 					txt = "[" .. L("msg.codex.quest") .. "] " .. r.title .. "  (" .. sformat(L("msg.codex.level"), tostring(r.lvl or "?")) .. ")"
 				end
 				local chosen = r.kind == "quest" and r.id == M.selQuest
-				setRow(w.rRes[i], txt, chosen, r.kind == "item" and r.id or nil)
-				if r.kind == "item" then M.QualityColor(w.rRes[i], r.id) elseif not chosen then w.rRes[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
+				local isItem = r.kind == "item" or r.kind == "res"
+				setRow(w.rRes[i], txt, chosen, isItem and r.id or nil)
+				M.ViewButton(w.rRes[i], r.kind == "res" or r.kind == "mob")
+				if isItem then M.QualityColor(w.rRes[i], r.id) elseif not chosen then w.rRes[i].label:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3], 1) end
 			else
 				setRow(w.rRes[i], nil)
 			end
@@ -3318,6 +4063,8 @@ function M.Build()
 	w.tabRep:SetPoint("LEFT", w.tabSets, "RIGHT", 3, 0)
 	w.tabSearch = T.Button(f, L("msg.codex.tab.search"), 78, 22, function() M.SetTab("search") end)
 	w.tabSearch:SetPoint("LEFT", w.tabRep, "RIGHT", 3, 0)
+	w.tabCraft = T.Button(f, L("msg.codex.tab.craft"), 66, 22, function() M.SetTab("craft") end)
+	w.tabCraft:SetPoint("LEFT", w.tabSearch, "RIGHT", 3, 0)
 
 	local top = -66
 	w.cInst = CreateFrame("Frame", nil, f)
@@ -3336,6 +4083,21 @@ function M.Build()
 	w.cSet = CreateFrame("Frame", nil, f)
 	w.cSet:SetAllPoints(f)
 	w.cSet:Hide()
+	w.cCraft = CreateFrame("Frame", nil, f)
+	w.cCraft:SetAllPoints(f)
+	w.cCraft:Hide()
+	local k1 = T.Text(w.cCraft, 11, T.c.dim, "LEFT")
+	k1:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -44)
+	k1:SetText(L("msg.codex.col.prof"))
+	local k2 = T.Text(w.cCraft, 11, T.c.dim, "LEFT")
+	k2:SetPoint("TOPLEFT", f, "TOPLEFT", 188, -44)
+	k2:SetText(L("msg.codex.col.cat"))
+	local k3 = T.Text(w.cCraft, 11, T.c.dim, "LEFT")
+	k3:SetPoint("TOPLEFT", f, "TOPLEFT", 398, -44)
+	k3:SetText(L("msg.codex.col.recipe"))
+	w.rProf = M.MakeRows(w.cCraft, "cprof", 12, top, 170, false, false)
+	w.rCCat = M.MakeRows(w.cCraft, "ccat", 188, top, 204, false, false)
+	w.rRec = M.MakeRows(w.cCraft, "crec", 398, top, 240, true, true)
 	local ht = T.Text(w.cHome, 13, T.c.text, "LEFT", true)
 	ht:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -44)
 	ht:SetText(L("msg.codex.home.title"))
@@ -3404,10 +4166,115 @@ function M.Build()
 	w.status:SetHeight(12)
 
 	f:SetScript("OnHide", function() M.ReleaseIndex() end)
+	f:SetScript("OnUpdate", function() M.NavPoll() end)
 	f:Hide()
 	SUI.Mover.Register("codex.win", f, { label = L("mod.codex.title"), point = "CENTER", x = 0, y = 0, scale = true })
 	local sp = glob("UISpecialFrames")
 	if type(sp) == "table" then tinsert(sp, "ShikiUI_Codex") end
+end
+
+-- ---------------------------------------------------------------- historique : boutons 4 (retour) et 5 (avant) de la souris
+M.navBack, M.navFwd = {}, {}
+
+function M.NavSnap()
+	local s = { tab = M.tab, cat = M.cat, view = M.view, sel = {}, off = {} }
+	for k, v in pairs(M.sel) do s.sel[k] = v end
+	for k, v in pairs(M.off) do s.off[k] = v end
+	return s
+end
+
+function M.NavKey(s)
+	local x = s.sel
+	return (s.tab or "") .. "|" .. (s.cat or "") .. "|" .. tostring(x.inst) .. "|" .. tostring(x.boss) .. "|" .. tostring(x.cprof) .. "|" ..
+		tostring(x.ccat) .. "|" .. tostring(x.sfam) .. "|" .. tostring(x.scls) .. "|" .. tostring(x.rep)
+end
+
+-- Note l'ecran actuel avant un changement (ignore pendant un retour ou un appel imbrique)
+function M.NavPush()
+	if M.navLock then return end
+	local s = M.NavSnap()
+	local top = M.navBack[getn(M.navBack)]
+	if top and M.NavKey(top) == M.NavKey(s) then return end
+	tinsert(M.navBack, s)
+	if getn(M.navBack) > 40 then table.remove(M.navBack, 1) end
+	M.navFwd = {}
+end
+
+function M.NavRestore(s)
+	M.navLock = true
+	M.tab, M.cat, M.view = s.tab, s.cat, s.view
+	local x = s.sel
+	for k in pairs(M.sel) do M.sel[k] = nil end
+	if x.inst and M.Instances()[x.inst] then
+		M.SelectInst(x.inst)
+		if x.boss then M.SelectBoss(x.boss) end
+	end
+	if x.cprof then
+		M.SelectProf(x.cprof)
+		if x.ccat then M.SelectCraftCat(x.ccat) end
+	end
+	if x.sfam then
+		M.SelectSetFam(x.sfam)
+		if x.scls then M.SelectSetCls(x.scls) end
+	end
+	if x.rep then
+		M.SelectRep(x.rep)
+		if x.tier and x.tier > 1 then M.SelectTier(x.tier) end
+	end
+	for k, v in pairs(x) do M.sel[k] = v end
+	for k, v in pairs(s.off) do M.off[k] = v end
+	M.navLock = false
+	if M.tab == "search" then M.StartIndex() end
+	if M.win then M.Paint() end
+end
+
+function M.NavBack()
+	local s = table.remove(M.navBack)
+	if not s then return end
+	tinsert(M.navFwd, M.NavSnap())
+	M.NavRestore(s)
+end
+
+function M.NavForward()
+	local s = table.remove(M.navFwd)
+	if not s then return end
+	tinsert(M.navBack, M.NavSnap())
+	M.NavRestore(s)
+end
+
+-- Chaque changement d'ecran note l'ancien dans l'historique
+local function navWrap(name)
+	local fn = M[name]
+	if not fn then return end
+	M[name] = function(a, b, c)
+		if M.navLock then return fn(a, b, c) end
+		M.NavPush()
+		M.navLock = true
+		local ok, err = pcall(fn, a, b, c)
+		M.navLock = false
+		if not ok then error(err) end
+	end
+end
+navWrap("SetTab")
+navWrap("GoTo")
+navWrap("GoCat")
+navWrap("GoRepAt")
+navWrap("SelectInst")
+navWrap("SelectBoss")
+navWrap("SelectProf")
+navWrap("SelectCraftCat")
+navWrap("SelectSetFam")
+navWrap("SelectSetCls")
+navWrap("SelectRep")
+
+-- Boutons 4 et 5 de la souris tant que le Codex est ouvert (front montant)
+function M.NavPoll()
+	local down = IsMouseButtonDown
+	if type(down) ~= "function" then return end
+	local b4, b5 = down("Button4") and true or false, down("Button5") and true or false
+	if b4 and not M.nb4 then M.NavBack() end
+	if b5 and not M.nb5 then M.NavForward() end
+	M.nb4, M.nb5 = b4, b5
 end
 
 -- ---------------------------------------------------------------- ouverture, fermeture
@@ -3542,14 +4409,17 @@ function M.Disable()
 	M.PinStop(true)
 	M.moved = false
 	M.mapIdx = nil
+	M.mapFiles = nil
 	M.selQuest = nil
 	M.RingButton()
 end
 
 SUI.RegisterCategory("codex", 79)
 
+-- Les donnees sont dans le meme dossier que ShikiUI : le module est allume tout seul (rien a faire pour le joueur).
+-- Le couper reste possible : "faux" differe alors du defaut, il est donc enregistre dans le profil.
 SUI.RegisterModule("codex", {
-	default = false,
+	default = true,
 	cost = "light",
 	options = {
 		{ key = "codex.server", type = "choice", cat = "codex", label = "opt.codex.server", tip = "tip.codex.server",

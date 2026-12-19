@@ -269,6 +269,10 @@ function M.OnCastEvent(ev, a1, a2, a3, a4)
 	-- UNIT_CASTEVENT(lanceur, cible, type, sort, duree ms)
 	if not a1 then return end
 	if a3 == "CAST" and a1 == M.playerGuid then M.NoteTaunt(a4, a2) end
+	if a3 == "CAST" then
+		local c = M.byGuid[a1]
+		if c then c.castHold = GetTime() + M.CAST_HOLD end
+	end
 	if a3 == "START" then
 		local ms = tonumber(argN(5)) or 0
 		M.StartCast(a1, a4, GetTime(), ms / 1000, false)
@@ -566,6 +570,20 @@ function M.SetMark(s)
 	ri:SetPoint("BOTTOM", s.f, "TOP", 0, M.cfg.name and 14 or 2)
 end
 
+-- Plaques qui se chevauchent : au meme niveau, le client melange leurs fonds, barres et textes. Chaque emplacement a donc
+-- sa tranche de niveaux (3 par plaque), et la cible passe devant toutes. 1.12 : le niveau d'un parent ne descend pas aux enfants.
+M.LEVELS = 40
+function M.SetLevel(s, isT)
+	local slot = isT and M.LEVELS or (s.i - 1) - math.floor((s.i - 1) / M.LEVELS) * M.LEVELS
+	local base = 2 + slot * 3
+	if base == s.level then return end
+	s.level = base
+	s.f:SetFrameLevel(base)
+	s.bar:SetFrameLevel(base + 1)
+	s.cb:SetFrameLevel(base + 1)
+	s.cbar:SetFrameLevel(base + 2)
+end
+
 function M.Assign(plate)
 	-- limite : hors combat (ville pleine d'allies, plaques "nom seul" legeres) on prend toutes les plaques disponibles ;
 	-- en combat (gros pull) on s'en tient a maxplates
@@ -587,6 +605,8 @@ function M.Assign(plate)
 	s.f:ClearAllPoints()
 	s.f:SetPoint("CENTER", plate, "CENTER", 0, 0)
 	s.f:Show()
+	s.level = nil          -- SetParent a pu changer les niveaux
+	M.SetLevel(s, false)
 	M.SetMark(s)
 	M.Rebind(s, plate:GetName(1))
 	return s
@@ -629,6 +649,7 @@ function M.Release(s)
 	if s.guid and M.byGuid[s.guid] == s then M.byGuid[s.guid] = nil end
 	if s.plate then M.slotOf[s.plate] = nil end
 	s.plate, s.guid, s.ttoken, s.casting = nil, nil, nil, false
+	s.onMe, s.flipAt, s.castHold = nil, nil, nil
 	s.f:Hide()
 	s.f:SetParent(UIParent)
 	s.f:ClearAllPoints()
@@ -849,6 +870,22 @@ function M.PaintThreat(s, pct, who, holds)
 	end
 end
 
+-- Un ennemi qui lance un sort se tourne un instant vers sa victime : ce n'est pas une perte (ni un gain) d'aggro.
+-- Pendant son incantation (et un court instant apres) on garde l'etat d'avant ; sinon un changement doit durer SWITCH_DELAY.
+M.SWITCH_DELAY = 0.4
+M.CAST_HOLD = 0.6
+function M.StableOnMe(s, raw, now)
+	if s.onMe == nil or raw == s.onMe or (raw and M.Taunted(s, now)) then
+		s.onMe, s.flipAt = raw, nil
+	elseif (s.casting and now <= (s.cT1 or 0)) or now < (s.castHold or 0) then
+		s.flipAt = nil
+	else
+		s.flipAt = s.flipAt or now
+		if now - s.flipAt >= M.SWITCH_DELAY - 0.001 then s.onMe, s.flipAt = raw, nil end
+	end
+	return s.onMe
+end
+
 -- Mise a jour de la menace d'un emplacement : etat de couleur (s.thrState) et pourcentage ecrit.
 function M.UpdateThreat(s, now, friendly)
 	local cfg = M.cfg
@@ -858,9 +895,11 @@ function M.UpdateThreat(s, now, friendly)
 			M.tokOK = true
 			if M.thrOn then pct, who, holds = M.ThreatFor(s, now) end
 			if cfg.threat then
-				local onMe = UnitIsUnit(s.ttoken, "player") and true or false
+				local onMe = M.StableOnMe(s, UnitIsUnit(s.ttoken, "player") and true or false, now)
 				st = M.ColorState(s, onMe, pct, holds, now)
 			end
+		elseif s.casting and s.onMe ~= nil and cfg.threat then
+			st = M.ColorState(s, s.onMe, pct, holds, now)      -- sort sans cible pendant l'incantation : etat garde
 		elseif M.tokOK and cfg.threat and cfg.threatnone and not UnitIsPlayer(s.guid) then
 			st = 7       -- en combat, personne pour cible (fuite, retour a la case depart...) ; jamais avant d'avoir vu un jeton repondre
 		end
@@ -914,10 +953,10 @@ function M.UpdateName(s, plate)
 	local nm = plate.suiName and plate.suiName:GetText() or EMPTY
 	local lv = (cfg.level and plate.suiLevel) and plate.suiLevel:GetText() or nil
 	local Q = SUI.QuestTrack
-	local qk = (Q and Q.MarkWanted and Q.MarkWanted()) and (nm .. "|" .. Q.ver) or false
+	local qk = (Q and Q.MarkWanted and Q.MarkWanted()) and (nm .. "|" .. (s.guid or EMPTY) .. "|" .. Q.ver) or false
 	if qk ~= s.lastQ then
 		s.lastQ = qk
-		if qk and Q.UnitObjective(nm) then
+		if qk and Q.UnitObjective(nm, s.guid) then
 			s.qTex:SetTexture(Q.MARK_TEX)
 			s.qTex:ClearAllPoints()
 			s.qTex:SetPoint("RIGHT", s.nameFs, "LEFT", -1, 0)
@@ -943,6 +982,7 @@ function M.UpdateTarget(s, plate)
 		s.lastScale = scale
 		s.f:SetScale(scale)
 	end
+	M.SetLevel(s, isT)
 	M.PaintBorder(s, isT)
 	return isT
 end

@@ -104,6 +104,7 @@ function M.Build()
 	M.holder = h
 	for i = 1, MAXSLOT do M.slots[i] = newSlot(i) end
 	SUI.Layout.Register(h, "grouppets", "TOPLEFT", 20, -420)
+	SUI.Layout.items["grouppets"].mul = function() return (M.cfg.scale or 100) / 100 end
 	if SUI.Mover and SUI.Mover.Register then
 		SUI.Mover.Register("grouppets", h, { label = L("mod.grouppets.title"), scale = false })
 	end
@@ -215,7 +216,7 @@ function M.Place(shown)
 	-- Une hauteur suivant le nombre de lignes faisait SAUTER le premier familier a chaque arrivee / depart d'un membre.
 	M.holder:SetWidth(usedCols * (w + GAP) - GAP)
 	M.holder:SetHeight(h)
-	M.holder:SetScale(cfg.scale / 100)
+	SUI.Layout.Apply("grouppets")          -- echelle du module (mul) x echelle generale
 end
 
 function M.ApplyOptions()

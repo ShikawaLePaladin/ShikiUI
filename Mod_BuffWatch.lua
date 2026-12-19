@@ -27,25 +27,26 @@ M.tip = nil
 -- Liste surveillable : key, icone de reference, nom EN, nom FR, par defaut surveille ?
 -- Le matching se fait sur le NOM lu dans l'infobulle (EN ou FR selon le client), insensitive a la casse.
 M.LIST = {
-	{ key = "battleshout",   icon = "Ability_Warrior_BattleShout",    en = "Battle Shout",             fr = "Cri de bataille",                    def = true },
-	{ key = "fortitude",     icon = "Spell_Holy_WordFortitude",       en = "Power Word: Fortitude",    fr = "Parole de pouvoir : Fortitude",      def = true },
+	{ key = "battleshout",   icon = "Ability_Warrior_BattleShout",    en = "Battle Shout",             fr = "Cri de guerre",                      def = true },
+	{ key = "fortitude",     icon = "Spell_Holy_WordFortitude",       en = "Power Word: Fortitude",    fr = "Mot de pouvoir : Robustesse",        def = true },
 	{ key = "divinespirit",  icon = "Spell_Holy_DivineSpirit",        en = "Divine Spirit",            fr = "Esprit divin",                       def = true },
 	{ key = "innerfire",     icon = "Spell_Holy_InnerFire",           en = "Inner Fire",               fr = "Feu interieur",                      def = true },
 	{ key = "markofwild",    icon = "Spell_Nature_Regeneration",      en = "Mark of the Wild",         fr = "Marque du fauve",                    def = true },
 	{ key = "thorns",        icon = "Spell_Nature_Thorns",            en = "Thorns",                   fr = "Epines",                             def = false },
-	{ key = "arcintellect",  icon = "Spell_Holy_MagicalSentry",       en = "Arcane Intellect",         fr = "Intellect arcanique",                def = true },
+	{ key = "arcintellect",  icon = "Spell_Holy_MagicalSentry",       en = "Arcane Intellect",         fr = "Intelligence des arcanes",           def = true },
 	{ key = "magearmor",     icon = "Spell_Mage_MageArmor",           en = "Mage Armor",               fr = "Armure du mage",                     def = false },
 	{ key = "icebarrier",    icon = "Spell_Ice_Larmor",               en = "Ice Barrier",              fr = "Barriere de glace",                  def = false },
 	{ key = "aspecthawk",    icon = "Ability_Hunter_AspectOfTheHawk", en = "Aspect of the Hawk",       fr = "Aspect du faucon",                   def = true },
 	{ key = "lightningshield", icon = "Spell_Nature_LightningShield", en = "Lightning Shield",         fr = "Bouclier de foudre",                 def = true },
-	{ key = "sealright",     icon = "Spell_Holy_SealOfRighteousness", en = "Seal of Righteousness",    fr = "Sceau de rectitude",                 def = false },
+	{ key = "sealright",     icon = "Spell_Holy_SealOfRighteousness", en = "Seal of Righteousness",    fr = "Sceau de piete",                     def = false },
 }
 M.BYKEY = {}
 
 local cfg = { size = 26, timers = true }
 
+-- cle de comparaison : la meme pour le nom anglais et le nom francais du client (accents compris)
 local function fold(s)
-	return slower(s or "")
+	return SUI.Api.SpellKey(s)
 end
 
 -- duree lue dans la ligne 2 de l'infobulle ("2 min", "45 sec", fr equivalents) -> secondes (0 = inconnue)

@@ -372,6 +372,7 @@ function M.RefreshEquip()
 			end
 			if name then M.eqName[slot] = slower(name) end
 			if sub then
+				if sub == "" then sub = SUI.Api.ItemSub(id) or "" end      -- client francais : sous-type vide
 				sub = slower(sub)
 				M.eqSub[slot] = sub
 				M.eqSub2[slot] = (ssub(sub, -1) == "s") and ssub(sub, 1, slen(sub) - 1) or sub
@@ -411,12 +412,16 @@ def("class", "list", function(c, u)
 	end
 	return false
 end)
+-- Types de creature : nom francais plie du client -> nom anglais ([type:undead] marche aussi sur un client francais)
+local CTYPE = { bete = "beast", draconien = "dragonkin", demon = "demon", elementaire = "elemental", geant = "giant", ["mort-vivant"] = "undead",
+	humanoide = "humanoid", bestiole = "critter", machine = "mechanical", totem = "totem" }
 def("type", "list", function(c, u)
 	local t = UnitExists(u) and UnitCreatureType and UnitCreatureType(u)
 	if not t then return false end
+	local en = CTYPE[SUI.Api.Fold(t)]
 	t = lowerMemo(c, t)
 	for i = 1, c.n do
-		if c.s[i] == t then return true end
+		if c.s[i] == t or c.s[i] == en then return true end
 	end
 	return false
 end)

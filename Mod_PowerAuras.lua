@@ -201,7 +201,7 @@ function M.Normalize(a)
 	a.name = M.Clean(a.name)
 	a.tex = M.TexNorm(M.Clean(a.tex))
 	a.pack = M.Clean(a.pack)
-	a.namel = strlower(a.name)
+	a.namel = SUI.Api.SpellKey(a.name)          -- packs et modeles en anglais, client en francais : meme cle
 	a.texd = strgsub(a.tex, "/", "\\")
 	a.texr = strlower(a.texd)
 	a.incomplete = (a.kind == "aura" or a.kind == "cd") and a.name == EMPTY and a.tex == EMPTY
@@ -422,7 +422,7 @@ function M.AuraName(key, i)
 		nm = fs and fs:GetText() or nil
 	end
 	l.nm[i] = nm or EMPTY
-	l.nml[i] = nm and strlower(nm) or EMPTY
+	l.nml[i] = nm and SUI.Api.SpellKey(nm) or EMPTY
 	return l.nml[i]
 end
 
@@ -459,7 +459,7 @@ function M.ScanBook()
 	while i <= 400 do
 		local name = GetSpellName(i, bt)
 		if not name then break end
-		bk[strlower(name)] = i
+		bk[SUI.Api.SpellKey(name)] = i
 		i = i + 1
 	end
 	for j = 1, M.nal do

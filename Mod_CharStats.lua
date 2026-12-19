@@ -138,8 +138,50 @@ M.PATS = {
 M.TALPATS = {
 	{ "Increases your chance to hit with melee weapons by (%d+)%%", "hit" },
 	{ "Increases your chance to hit with spells by (%d+)%%", "shit" },
-	{ "(%d+)%% of your mana regeneration to continue while casting", "casting" },
+	{ "(%d+)%% of your [Mm]ana regeneration to continue while casting", "casting" },
+	{ "Increases your chance to hit with melee and ranged attacks by (%d+)%%", "hit" },
+	{ "Increases your chance to hit with melee attacks and spells by (%d+)%%", "hit" },
+	{ "Increases your chance to hit with melee attacks and spells by (%d+)%%", "shit" },
 }
+-- Client francais : memes seaux, compares au texte PLIE (Api.Fold : minuscules, sans accents, sans espace autour des deux-points).
+-- Phrases relevees dans Spell.dbc, SpellItemEnchantment.dbc et GlobalStrings du client. "1%" ou "1 %" selon les phrases.
+M.PATS.fr = {
+	{ "^equipe:augmente vos chances de toucher de (%d+) ?%%%.?$", "hit" },
+	{ "^equipe:augmente vos chances de toucher avec des sorts de (%d+) ?%%", "shit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques", "hit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques", "shit" },
+	{ "^equipe:augmente vos chances d'infliger un coup critique avec vos sorts de (%d+) ?%%", "scrit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de reussir un coup critique avec les sorts et les attaques", "scrit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de reussir un coup critique avec les sorts et les attaques", "crit" },
+	{ "^equipe:augmente les degats et les soins pro%a+ par les sorts et effets magiques de (%d+) au maximum", "sp" },
+	{ "^equipe:augmente les soins prodigues par les sorts et effets de (%d+) au maximum", "heal" },
+	{ "^equipe:rend (%d+) points? de mana toutes les 5 sec", "mp5" },
+	{ "^soins %+(%d+) et %d+ mana toutes les 5 sec", "heal" },
+	{ "^soins %+%d+ et (%d+) mana toutes les 5 sec", "mp5" },
+	{ "^%+(%d+) points? de mana toutes les 5 sec", "mp5" },
+	{ "^equipe:diminue les resistances magiques des cibles de vos sorts de (%d+)", "spen" },
+	{ "^%+(%d+) a la penetration des sorts", "spen" },
+	{ "^equipe:vos attaques ignorent (%d+)", "apen" },
+	{ "^penetration d'armure %+(%d+)", "apen" },
+	{ "^equipe:augmente l[ea] %a+ de blocage de votre bouclier de (%d+)", "bv" },
+	{ "^bloquer:(%d+)$", "bv" },
+	{ "^equipe:augmente l[ea] hate.- de (%d+) ?%%", "haste" },
+	{ "^equipe:augmente de (%d+) ?%% votre vitesse d'attaque et d'incantation", "haste" },
+	{ "^equipe:augmente votre vitesse d'incantation de (%d+) ?%%", "haste" }, { "^%+(%d+)%% hate", "haste" },
+	{ "^equipe:augmente vos chances d'infliger un coup critique de (%d+) ?%%", "crit" },
+	{ "^equipe:augmente vos chances d'esquiver une attaque de (%d+) ?%%", "dodge" },
+	{ "^equipe:augmente vos chances de parer une attaque de (%d+) ?%%", "parry" },
+	{ "^equipe:augmente vos chances de bloquer les attaques avec un bouclier de (%d+) ?%%", "block" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de bloquer les attaques", "block" },
+}
+M.TALPATS.fr = {
+	{ "^augmente vos chances de toucher avec les armes de melee de (%d+) ?%%", "hit" },
+	{ "^augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "hit" },
+	{ "^augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "shit" },
+	{ "^vous confere (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+	{ "^vous permet de conserver (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+}
+local FRGAME = (GetLocale and GetLocale() == "frFR") and true or false
 
 function M.ReadConfig()
 	local cfg = M.cfg
@@ -279,30 +321,43 @@ function M.ReadLines(bucket, pats, stopAtNext)
 	local tip = M.tip
 	local n = tip:NumLines()
 	if n > MAXLINES then n = MAXLINES end
+	local nextRank = getglobal("TOOLTIP_TALENT_NEXT_RANK")          -- "Prochain rang :" sur un client francais
+	if type(nextRank) ~= "string" or nextRank == "" then nextRank = "Next rank" end
 	for i = 1, n do
 		local fs = getglobal(M.lineNames[i])
 		local text = fs and fs:GetText()
 		if text then
-			if stopAtNext and strfind(text, "^Next rank") then return end
+			if stopAtNext and (strfind(text, "^Next rank") or strfind(text, nextRank, 1, true)) then return end
 			for k = 1, getn(pats) do
 				local p = pats[k]
 				local _, _, v = strfind(text, p[1])
 				if v then bucket[p[2]] = bucket[p[2]] + tonumber(v) end
 			end
+			if FRGAME and pats.fr then
+				local low = SUI.Api.Fold(text)
+				for k = 1, getn(pats.fr) do
+					local p = pats.fr[k]
+					local _, _, v = strfind(low, p[1])
+					if v then bucket[p[2]] = bucket[p[2]] + tonumber(v) end
+				end
+			end
 		end
 	end
 end
 
--- Vrai si une ligne de DROITE de l'infobulle courante vaut 'word' (le type d'objet "Shield" y est affiche).
-function M.RightHas(word)
-	local n = M.tip:NumLines()
-	if n > MAXLINES then n = MAXLINES end
-	for i = 1, n do
-		local fs = getglobal(M.rightNames[i])
-		local text = fs and fs:GetText()
-		if text == word then return true end
-	end
-	return false
+-- Numero d'objet d'un emplacement d'equipement, ou nil
+local function slotItem(unit, slot)
+	local link = GetInventoryItemLink and GetInventoryItemLink(unit, slot)
+	local _, _, id = strfind(link or "", "item:(%d+)")
+	return id and tonumber(id) or nil
+end
+
+-- L'objet de la main gauche est-il un bouclier ? (par son emplacement d'equipement : le mot "Shield" n'est pas affiche en francais)
+function M.HasShield(unit)
+	local id = slotItem(unit, 17)
+	if not id or not GetItemInfo then return false end
+	local _, _, _, _, _, _, _, loc = GetItemInfo(id)
+	return loc == "INVTYPE_SHIELD"
 end
 
 function M.ScanGear()
@@ -313,7 +368,7 @@ function M.ScanGear()
 		M.tip:SetOwner(UIParent, "ANCHOR_NONE")
 		if M.tip:SetInventoryItem("player", slot) then
 			M.ReadLines(M.gear, M.PATS, false)
-			if slot == 17 and M.RightHas("Shield") then M.gear.shield = 1 end
+			if slot == 17 and M.HasShield("player") then M.gear.shield = 1 end
 		end
 	end
 end
@@ -706,6 +761,7 @@ end
 
 -- Texte d'une ligne ("~" devant = estime).
 function M.Value(key)
+	if M.inInspect and not M.inspReal then return M.InspectValue(key) end
 	local spec = ROWS[key]
 	local v = spec.v(M.S)
 	if v ~= "" and M.IsEst(spec) then return "~" .. v end
@@ -716,7 +772,7 @@ end
 function M.Preset(role)
 	local rp = M.ROLE_PANELS[role]
 	if rp then return rp end
-	local _, class = UnitClass("player")
+	local _, class = UnitClass(M.inInspect and M.inspUnit or "player")
 	return M.CLASS_PANELS[class] or M.DEFAULT_PANELS
 end
 
@@ -769,7 +825,7 @@ function M.SaveSel()
 		g = {}
 		C.SetGlobal("charstats", g)
 	end
-	local key = C.CharKey()
+	local key = M.inInspect and "#inspect" or C.CharKey()
 	if not g[key] then
 		local n = 0
 		for _ in pairs(g) do n = n + 1 end
@@ -924,6 +980,9 @@ function M.Layout()
 	elseif n > maxv then
 		foot = L("msg.charstats.scroll", sc + 1, sc + nv, n)
 	end
+	if foot == "" and M.inInspect then
+		if M.inspReal then foot = L("msg.charstats.insp_real", M.inspName or "?") else foot = L("msg.charstats.insp_sub", M.inspItems or 0) end
+	end
 	M.foot:SetText(foot)
 	p:SetWidth(cfg.width)
 	p:SetHeight(HEAD_H + nv * ROW_H + ((foot ~= "") and FOOT_H or 0) + 8)
@@ -972,8 +1031,10 @@ end
 
 function M.Refresh()
 	if not M.panel or not M.panel:IsVisible() then return end
-	local ok, err = pcall(M.Compute)
-	if not ok then M.Fail("compute", err) return end
+	if not M.inInspect then
+		local ok, err = pcall(M.Compute)
+		if not ok then M.Fail("compute", err) return end
+	end
 	local ok2, err2 = pcall(M.BuildEntries)
 	if not ok2 then M.Fail("entries", err2) return end
 	local ok3, err3 = pcall(M.Layout)
@@ -1001,6 +1062,14 @@ function M.RowEnter()
 	local c, d, w = T.c.text, T.c.dim, T.c.warn
 	gt:SetOwner(r, "ANCHOR_RIGHT")
 	gt:SetText(M.Label(key), c[1], c[2], c[3])
+	if M.inInspect and not M.inspReal then
+		local v = M.InspectValue(key)
+		local k = "msg.charstats.insp_tip"
+		if v == "-" then k = "msg.charstats.insp_na" elseif strfind(v, "^~") then k = "msg.charstats.insp_est" end
+		gt:AddLine(L(k), d[1], d[2], d[3], 1)
+		gt:Show()
+		return
+	end
 	if M.IsEst(spec) then
 		if spec.tip then gt:AddLine(L(spec.tip), d[1], d[2], d[3], 1) end
 		gt:AddLine(L("msg.charstats.t_est"), w[1], w[2], w[3], 1)
@@ -1048,30 +1117,18 @@ function M.ApplyOptions()
 end
 
 -- ---------------------------------------------------------------- construction (une seule fois, hors combat)
-function M.Build()
-	if M.built then return end
-	local cf = getglobal("CharacterFrame")
-	if not cf then return end                    -- pas d'interface Blizzard (hors jeu) : le module reste inactif
-	local par = getglobal("PaperDollFrame") or cf    -- visible seulement sur l'onglet Personnage
-	M.cf, M.par = cf, par
-	M.ReadConfig()
-	local p = CreateFrame("Frame", "ShikiUI_CharStats", par)
-	p:SetWidth(M.cfg.width)
-	p:SetHeight(60)
-	local lv = par:GetFrameLevel()
-	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
+-- Corps d'un volet (boutons role / choisir, pied, lignes) ; 'call' execute les scripts (personnage : M.Call ; inspection : avec son contexte).
+function M.BuildBody(p, lines, call)
 	T.Backdrop(p, T.c.bg, T.c.border)
 	p:EnableMouse(true)
 	p:EnableMouseWheel(true)
-	p:SetScript("OnMouseWheel", function() M.Call("wheel", M.OnWheel, arg1) end)
-	p:SetScript("OnShow", function() M.Call("show", M.OnShow) end)
-	M.panel = p
-	M.edBtn = T.Button(p, "", 80, 18, function(b, m) M.Call("edit", M.OnEditClick) end)
-	M.edBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -4)
-	M.roBtn = T.Button(p, "", 100, 18, function(b, m) M.Call("role", M.OnRoleClick, b, m) end)
-	M.roBtn:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -4)
-	M.foot = T.Text(p, 10, T.c.dim, "LEFT")
-	M.foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 8, 5)
+	p:SetScript("OnMouseWheel", function() call("wheel", M.OnWheel, arg1) end)
+	local edBtn = T.Button(p, "", 80, 18, function(b, m) call("edit", M.OnEditClick) end)
+	edBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -4)
+	local roBtn = T.Button(p, "", 100, 18, function(b, m) call("role", M.OnRoleClick, b, m) end)
+	roBtn:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -4)
+	local foot = T.Text(p, 10, T.c.dim, "LEFT")
+	foot:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 8, 5)
 	for i = 1, NLINE do
 		local ln = CreateFrame("Button", nil, p)
 		local y = -(HEAD_H + (i - 1) * ROW_H)
@@ -1090,13 +1147,31 @@ function M.Build()
 		ln.label:SetPoint("LEFT", ln, "LEFT", 4, 0)
 		ln.label:SetPoint("RIGHT", ln.value, "LEFT", -6, 0)
 		ln.label:SetHeight(ROW_H)
-		ln:SetScript("OnEnter", function() M.Call("enter", M.RowEnter) end)
-		ln:SetScript("OnLeave", function() M.Call("leave", M.RowLeave) end)
-		ln:SetScript("OnClick", function() M.Call("click", M.LineClick, this) end)
-		ln:SetScript("OnMouseWheel", function() M.Call("wheel", M.OnWheel, arg1) end)
+		ln:SetScript("OnEnter", function() call("enter", M.RowEnter) end)
+		ln:SetScript("OnLeave", function() call("leave", M.RowLeave) end)
+		ln:SetScript("OnClick", function() call("click", M.LineClick, this) end)
+		ln:SetScript("OnMouseWheel", function() call("wheel", M.OnWheel, arg1) end)
 		ln:Hide()
-		M.lines[i] = ln
+		lines[i] = ln
 	end
+	return edBtn, roBtn, foot
+end
+
+function M.Build()
+	if M.built then return end
+	local cf = getglobal("CharacterFrame")
+	if not cf then return end                    -- pas d'interface Blizzard (hors jeu) : le module reste inactif
+	local par = getglobal("PaperDollFrame") or cf    -- visible seulement sur l'onglet Personnage
+	M.cf, M.par = cf, par
+	M.ReadConfig()
+	local p = CreateFrame("Frame", "ShikiUI_CharStats", par)
+	p:SetWidth(M.cfg.width)
+	p:SetHeight(60)
+	local lv = par:GetFrameLevel()
+	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
+	p:SetScript("OnShow", function() M.Call("show", M.OnShow) end)
+	M.panel = p
+	M.edBtn, M.roBtn, M.foot = M.BuildBody(p, M.lines, M.Call)
 	local btn = T.Button(par, "", 46, 16, function(b, m) M.Call("toggle", M.OnToggle) end)
 	if type(lv) == "number" then btn:SetFrameLevel(lv + 6) end
 	M.btn = btn
@@ -1217,6 +1292,8 @@ function M.Enable()
 	M.ReadConfig()
 	SUI.WhenSafe(M.TryBuild)
 	M.Activate()
+	M.ReadConfig()
+	M.InspectStart()
 	M.ApplyOptions()
 	M.AttachVisibility()       -- idempotent : repose le volet apres une coupure
 end
@@ -1224,6 +1301,7 @@ end
 function M.Disable()
 	M.on = false
 	M.Deactivate()
+	M.InspectStop()
 	M.DetachVisibility()
 	M.ApplyOptions()
 end
@@ -1261,6 +1339,508 @@ function M.PrintDiag()
 	for i = 1, getn(o) do SUI.Print(o[i]) end
 end
 
+-- ---------------------------------------------------------------- inspection : stats de l'EQUIPEMENT du joueur inspecte
+-- Le client 1.12 ne donne ni les stats, ni les talents, ni les buffs d'un autre joueur : on additionne ce que disent les infobulles de
+-- son equipement (objets, enchantements, bonus de set actifs). Motifs ANGLAIS, comme ReadLines.
+local SCHOOLS = { "Fire", "Nature", "Frost", "Shadow", "Arcane" }
+M.INSPPATS = {
+	{ "^%+(%d+) Strength", "str" }, { "^%+(%d+) Agility", "agi" }, { "^%+(%d+) Stamina", "sta" }, { "^%+(%d+) Intellect", "int" },
+	{ "^%+(%d+) Spirit", "spi" }, { "^%+(%d+) All Stats", "allstats" }, { "^Stats %+(%d+)", "allstats" },
+	{ "^(%d+) Armor$", "armor" }, { "^%+(%d+) Armor", "armor" }, { "^Reinforced Armor %+(%d+)", "armor" },
+	{ "^%+(%d+) Health", "hp" }, { "^Health %+(%d+)", "hp" }, { "^HP %+(%d+)", "hp" }, { "^%+(%d+) Mana$", "mana" },
+	{ "^Mana %+(%d+)", "mana" },
+	{ "^%+(%d+) Attack Power%.?$", "ap" }, { "^Equip: %+(%d+) Attack Power%.$", "ap" }, { "^Equip: %+(%d+) ranged Attack Power", "rap" },
+	{ "^Equip: Increased Defense %+(%d+)", "defense" }, { "^%+(%d+) Defense", "defense" }, { "^Defense %+(%d+)", "defense" },
+	{ "^%+(%d+) Fire Resistance", "rfire" }, { "^%+(%d+) Nature Resistance", "rnature" }, { "^%+(%d+) Frost Resistance", "rfrost" },
+	{ "^%+(%d+) Shadow Resistance", "rshadow" }, { "^%+(%d+) Arcane Resistance", "rarcane" }, { "^%+(%d+) All Resistances", "allres" },
+	{ "^%+(%d+) Spell Damage and Healing", "sp" }, { "^Spell Damage %+(%d+)", "sp" }, { "^Healing Spells %+(%d+)", "heal" },
+}
+-- Memes lignes sur un client francais (texte plie ; "mana" s'ecrit pareil dans les deux langues : deja lu au-dessus)
+M.INSPPATS.fr = {
+	{ "^%+(%d+) force", "str" }, { "^%+(%d+) agilite", "agi" }, { "^%+(%d+) endurance", "sta" }, { "^%+(%d+) intelligence", "int" },
+	{ "^%+(%d+) esprit", "spi" }, { "^toutes les caracteristiques %+(%d+)", "allstats" },
+	{ "^armure:(%d+)", "armor" }, { "^%+(%d+) armure", "armor" }, { "^armure renforcee %+(%d+)", "armor" }, { "^armure %+(%d+)", "armor" },
+	{ "^%+(%d+) vie", "hp" }, { "^points de vie %+(%d+)", "hp" },
+	{ "^%+(%d+) a la puissance d'attaque%.?$", "ap" }, { "^equipe:%+(%d+) a la puissance d'attaque%.$", "ap" },
+	{ "^equipe:%+(%d+) a la puissance des attaques a distance", "rap" },
+	{ "^equipe:defense augmentee de (%d+)", "defense" }, { "^%+(%d+) defense", "defense" }, { "^defense %+(%d+)", "defense" },
+	{ "^%+(%d+) .-resistance .-feu", "rfire" }, { "^%+(%d+) .-resistance .-nature", "rnature" }, { "^%+(%d+) .-resistance .-givre", "rfrost" },
+	{ "^%+(%d+) .-resistance .-ombre", "rshadow" }, { "^%+(%d+) .-resistance .-arcanes", "rarcane" }, { "^%+(%d+) a toutes les resistances", "allres" },
+	{ "^%+(%d+) aux degats .-soins", "sp" }, { "^degats des sorts %+(%d+)", "sp" }, { "^sorts de soins %+(%d+)", "heal" },
+}
+-- "Equipe : Haches augmentees de 7." : nom de competence francais plie -> nom anglais (cle de sum.wsk)
+local WSKFR = { haches = "Axes", epees = "Swords", masses = "Maces", masse = "Maces", dagues = "Daggers", arcs = "Bows", ["armes d'hast"] = "Polearms",
+	["armes a feu"] = "Guns", arbaletes = "Crossbows", batons = "Staves", ["armes de jet"] = "Thrown", baguettes = "Wands",
+	["armes de pugilat"] = "Fist Weapons", ["haches a deux mains"] = "Two-handed Axes", ["epees a deux mains"] = "Two-handed Swords",
+	["masses a deux mains"] = "Two-handed Maces" }
+local function matchLine(sum, pats, text)
+	for k = 1, getn(pats) do
+		local _, _, v = strfind(text, pats[k][1])
+		if v then
+			local key = pats[k][2]
+			sum[key] = (sum[key] or 0) + tonumber(v)
+		end
+	end
+end
+local function matchBoth(sum, pats, text, low)
+	matchLine(sum, pats, text)
+	if low and pats.fr then matchLine(sum, pats.fr, low) end
+end
+
+-- Somme de l'equipement de 'unit' ; renvoie la table des totaux et le nombre d'objets lus.
+function M.InspectScan(unit)
+	M.BuildTip()
+	local sum, seen, items = {}, {}, 0
+	local weap = {}
+	sum.wsk = {}
+	for slot = 1, 19 do
+		M.tip:SetOwner(UIParent, "ANCHOR_NONE")
+		if M.tip:SetInventoryItem(unit, slot) then
+			items = items + 1
+			local n = M.tip:NumLines()
+			if n > MAXLINES then n = MAXLINES end
+			for i = 1, n do
+				local fs = getglobal(M.lineNames[i])
+				local text = fs and fs:GetText()
+				-- un bonus de set ACTIF commence par "Set: " et se repete sur chaque piece : compte une seule fois
+				if text and strfind(text, "^Set: ") then
+					if seen[text] then
+						text = nil
+					else
+						seen[text] = true
+						text = "Equip: " .. string.sub(text, 6)
+					end
+				end
+				local low = text and FRGAME and SUI.Api.Fold(text) or nil
+				if low and strfind(low, "^complet:") then
+					if seen[low] then
+						text, low = nil, nil
+					else
+						seen[low] = true
+						low = "equipe:" .. string.sub(low, 9)
+					end
+				end
+				if text then
+					matchBoth(sum, M.PATS, text, low)
+					matchBoth(sum, M.INSPPATS, text, low)
+					local _, _, wname, wv = strfind(text, "^Equip: Increased (.-) %+(%d+)%.?$")
+					if not wname and low then
+						_, _, wname, wv = strfind(low, "^equipe:(.-) augmente%a* [de+ ]*(%d+)%.?$")
+						wname = wname and WSKFR[wname]
+					end
+					if wname then sum.wsk[wname] = (sum.wsk[wname] or 0) + tonumber(wv) end
+				end
+			end
+			if slot >= 16 and slot <= 18 then weap[slot] = M.ReadWeapon(n, slotItem(unit, slot)) end
+		end
+	end
+	local all = sum.allstats
+	if all then
+		local k = { "str", "agi", "sta", "int", "spi" }
+		for i = 1, getn(k) do sum[k[i]] = (sum[k[i]] or 0) + all end
+	end
+	all = sum.allres
+	if all then
+		for i = 1, getn(SCHOOLS) do
+			local k = "r" .. string.lower(SCHOOLS[i])
+			sum[k] = (sum[k] or 0) + all
+		end
+	end
+	return sum, items, weap
+end
+
+-- ---------------------------------------------------------------- estimation : arme, race et niveau du joueur inspecte
+-- type d'arme (infobulle, client anglais) -> nom de la competence (aussi celui des bonus "Increased Axes +7")
+local WSKILL = { Axe = "Axes", Sword = "Swords", Mace = "Maces", Dagger = "Daggers", Staff = "Staves", Polearm = "Polearms",
+	["Fist Weapon"] = "Fist Weapons", Bow = "Bows", Gun = "Guns", Crossbow = "Crossbows", Thrown = "Thrown", Wand = "Wands" }
+local RACIAL = { Human = { Sword = true, Mace = true }, Orc = { Axe = true }, Dwarf = { Gun = true }, Troll = { Bow = true, Thrown = true } }
+
+-- Degats, vitesse et type de l'arme dont l'infobulle est chargee (nil si l'objet ne fait pas de degats).
+function M.ReadWeapon(n, id)
+	local w
+	local kind, two = SUI.Api.ItemSub(id), nil
+	if not WSKILL[kind or ""] then kind = nil end
+	local twoHand = getglobal("INVTYPE_2HWEAPON")
+	for i = 1, n do
+		local l, r = getglobal(M.lineNames[i]), getglobal(M.rightNames[i])
+		local lt, rt = l and l:GetText(), r and r:GetText()
+		if lt then
+			local _, _, a, b = strfind(lt, "^(%d+) %- (%d+) Damage")
+			if not a and FRGAME and not w then _, _, a, b = strfind(SUI.Api.Fold(lt), "^degats:(%d+) %- (%d+)") end
+			if lt == twoHand then two = true end
+			if a and not w then
+				w = { dmin = tonumber(a), dmax = tonumber(b) }
+				local _, _, sp = strfind(rt or "", "(%d+[%.,]%d+)%s*$")      -- "Speed 2.60", "Vitesse 2,60"
+				w.speed = sp and tonumber((gsub(sp, ",", "."))) or nil
+			elseif lt == "Main Hand" or lt == "Off Hand" or lt == "One-Hand" or lt == "Two-Hand" or lt == "Ranged" or lt == "Thrown" then
+				if lt == "Two-Hand" then two = true end
+				if lt == "Thrown" then kind = "Thrown" end
+				if rt and WSKILL[rt] then kind = rt end
+			elseif WSKILL[lt] then
+				kind = lt
+			end
+		end
+	end
+	if not w or not w.speed or w.speed <= 0 then return nil end
+	w.kind, w.two = kind, two
+	return w
+end
+
+-- Competence estimee : maximum du niveau + bonus racial + bonus d'objets.
+function M.EstSkill(w, level, race, sum)
+	local v = level * 5
+	if not w or not w.kind then return v end
+	if RACIAL[race] and RACIAL[race][w.kind] then v = v + 5 end
+	local name = WSKILL[w.kind]
+	if w.two then name = "Two-handed " .. name end
+	return v + ((sum.wsk and sum.wsk[name]) or 0)
+end
+
+-- lignes estimables ; la valeur n'est donnee que si le drapeau de M.S nomme ici est vrai
+local IEST = { skill = "hasDmg", skillb = "hasDmg", dmg = "hasDmg", dmg2 = "hasDmg", spd = "hasDmg", spd2 = "hasDmg", dps = "hasDmg",
+	miss = "hasDmg", missS = "hasDmg", needS = "hasDmg", needW = "hasDmg", bdodge = "hasDmg", glance = "hasDmg", critcap = "hasDmg",
+	rskill = "hasRanged", rdmg = "hasRanged", rspd = "hasRanged", defense = "level" }
+
+function M.InspectEstimate(key)
+	local flag = IEST[key]
+	if not flag or not M.S[flag] then return nil end
+	return "~" .. ROWS[key].v(M.S)
+end
+
+-- ---------------------------------------------------------------- vraies stats : echangees entre ShikiUI du meme groupe
+-- "Q <cible>" demande ; "A <demandeur> <i> <n> <morceau>" repond. Le jeu 1.12 n'a pas de message d'addon prive : tout passe par le
+-- groupe ou le raid, chacun ignore ce qui ne le concerne pas.
+M.SHARE_PREFIX = "SHKST"
+local SNUM = { "level", "armor", "ap", "crit", "hit", "skill", "oskill", "speed", "offSpeed", "dmin", "dmax", "omin", "omax", "dps",
+	"rap", "rcrit", "rskill", "rspeed", "rmin", "rmax", "sp", "heal", "scrit", "shit", "mp5", "haste", "spen", "apen", "defense",
+	"defBonus", "dodge", "parry", "block", "bv", "hp", "mana", "regOut", "regIn" }
+local SBOOL = { "hasDmg", "dual", "hasRanged", "canParry", "canBlock", "shield", "critRead", "rcritRead", "spRead", "healRead",
+	"scritRead", "dodgeRead", "parryRead", "blockRead", "regRead" }
+local CHUNK = 190
+
+local function num(v)
+	if type(v) ~= "number" then return "x" end
+	return trimz(strformat("%.2f", v))
+end
+
+function M.Pack(S)
+	local t = { "1" }
+	for i = 1, getn(SNUM) do table.insert(t, num(S[SNUM[i]])) end
+	for i = 1, 5 do table.insert(t, num(S.stat[i])) end
+	for i = 1, 6 do table.insert(t, num(S.res[i])) end
+	local bits = ""
+	for i = 1, getn(SBOOL) do bits = bits .. (S[SBOOL[i]] and "1" or "0") end
+	table.insert(t, bits)
+	return table.concat(t, ",")
+end
+
+-- Rend l'etat decode, ou nil si le texte n'a pas exactement la forme attendue (autre version, message tronque).
+function M.Unpack(text)
+	local t, from = {}, 1
+	while true do
+		local a = strfind(text, ",", from, true)
+		if not a then table.insert(t, string.sub(text, from)) break end
+		table.insert(t, string.sub(text, from, a - 1))
+		from = a + 1
+	end
+	if getn(t) ~= 1 + getn(SNUM) + 11 + 1 or t[1] ~= "1" then return nil end
+	local S = { stat = {}, res = {} }
+	local p = 1
+	for i = 1, getn(SNUM) do
+		p = p + 1
+		local k, v = SNUM[i], tonumber(t[p])
+		if not v and k ~= "mana" then v = 0 end
+		S[k] = v
+	end
+	for i = 1, 5 do p = p + 1 S.stat[i] = tonumber(t[p]) or 0 end
+	for i = 1, 6 do p = p + 1 S.res[i] = tonumber(t[p]) or 0 end
+	local bits = t[p + 1]
+	for i = 1, getn(SBOOL) do S[SBOOL[i]] = string.sub(bits, i, i) == "1" end
+	return S
+end
+
+local function groupChan()
+	if GetNumRaidMembers and GetNumRaidMembers() > 0 then return "RAID" end
+	if GetNumPartyMembers and GetNumPartyMembers() > 0 then return "PARTY" end
+	return nil
+end
+
+function M.InMyGroup(name)
+	local ch = groupChan()
+	if not ch then return false end
+	local unit, n = "party", 4
+	if ch == "RAID" then unit, n = "raid", 40 end
+	for i = 1, n do
+		if UnitName(unit .. i) == name then return true end
+	end
+	return false
+end
+
+function M.ShareSend(msg)
+	local ch = groupChan()
+	local sam = getglobal("SendAddonMessage")
+	if not ch or type(sam) ~= "function" then return false end
+	sam(M.SHARE_PREFIX, msg, ch)
+	return true
+end
+
+-- Repond a 'requester' avec mes valeurs (celles de mon volet), au plus une fois toutes les 3 secondes par demandeur.
+function M.ShareAnswer(requester)
+	if not C.Get("charstats.share") then return end
+	M.answered = M.answered or {}
+	local now = GetTime()
+	if M.answered[requester] and now - M.answered[requester] < 3 then return end
+	M.answered[requester] = now
+	M.ReadConfig()
+	M.gearDirty, M.talentDirty = true, true
+	M.Compute()
+	M.dirty = true
+	local data = M.Pack(M.S)
+	local len = string.len(data)
+	local n = floor((len + CHUNK - 1) / CHUNK)
+	for i = 1, n do
+		M.ShareSend("A " .. requester .. " " .. i .. " " .. n .. " " .. string.sub(data, (i - 1) * CHUNK + 1, i * CHUNK))
+	end
+end
+
+function M.OnShare(ev, prefix, msg, chan, sender)
+	if prefix ~= M.SHARE_PREFIX or type(msg) ~= "string" or not sender then return end
+	local me = UnitName("player")
+	if sender == me then return end
+	local _, _, target = strfind(msg, "^Q (%S+)$")
+	if target then
+		if target == me then M.ShareAnswer(sender) end
+		return
+	end
+	local _, _, to, i, n, piece = strfind(msg, "^A (%S+) (%d+) (%d+) (.*)$")
+	i, n = tonumber(i), tonumber(n)
+	if to ~= me or not i or n < 1 or n > 5 or i < 1 or i > n then return end
+	M.parts = M.parts or {}
+	if i == 1 then M.parts[sender] = {} end
+	local got = M.parts[sender]
+	if not got or getn(got) ~= i - 1 then M.parts[sender] = nil return end
+	table.insert(got, piece)
+	if i < n then return end
+	M.parts[sender] = nil
+	local S = M.Unpack(table.concat(got))
+	if not S then return end
+	M.peerS = M.peerS or {}
+	M.peerS[sender] = S
+	if M.inspName == sender then M.inspLeft = 1 end      -- reaffiche au prochain passage
+end
+
+-- Le volet d'inspection est le MEME que celui du personnage (sections, lignes, role, "Choisir", defilement) : on echange le temps d'un
+-- appel les champs d'affichage de M avec ceux de M.iv, et M.Value lit les totaux de l'equipement.
+local VIEW = { "panel", "lines", "foot", "roBtn", "edBtn", "cf", "S", "scroll", "ne", "nv", "sel", "edit", "ek", "ep", "ekey" }
+
+function M.WithInspect(name, fn, a, b)
+	if not M.iv or M.inInspect then return end
+	local save = {}
+	for i = 1, getn(VIEW) do
+		local k = VIEW[i]
+		save[k] = M[k]
+		M[k] = M.iv[k]
+	end
+	M.inInspect = true
+	local ok, err = pcall(fn, a, b)
+	M.inInspect = false
+	for i = 1, getn(VIEW) do
+		local k = VIEW[i]
+		M.iv[k] = M[k]
+		M[k] = save[k]
+	end
+	if not ok then M.Fail("inspect " .. name, err) end
+end
+
+-- cle de ligne -> total de l'equipement ; une ligne absente d'ici ne peut pas etre connue pour un autre joueur ("-")
+local IPLUS = { str = "str", agi = "agi", sta = "sta", int = "int", spi = "spi", armor = "armor", ap = "ap", sp = "sp", mp5 = "mp5",
+	hp = "hp", manamax = "mana", spen = "spen", apen = "apen", defense = "defense", bval = "bv" }
+local IPCT = { hit = "hit", rhit = "hit", crit = "crit", rcrit = "crit", shit = "shit", scrit = "scrit", hcrit = "scrit", haste = "haste",
+	dodge = "dodge", parry = "parry", block = "block", dodgeb = "dodge", parryb = "parry", blockb = "block" }
+
+function M.InspectValue(key)
+	local sum = M.inspSum or {}
+	local est = M.InspectEstimate(key)
+	if est then return est end
+	if IPLUS[key] then return "+" .. (sum[IPLUS[key]] or 0) end
+	if IPCT[key] then return pct(sum[IPCT[key]] or 0) end
+	if key == "rap" then return "+" .. ((sum.ap or 0) + (sum.rap or 0)) end
+	if key == "healb" or key == "hpow" then return "+" .. ((sum.heal or 0) + (sum.sp or 0)) end
+	if key == "sbhit" then return pct(R.SpellHit(BOSSDIFF, sum.shit or 0)) end
+	if key == "sneed" then
+		local v = 99 - R.SpellBase(BOSSDIFF) - (sum.shit or 0)
+		if v < 0 then v = 0 end
+		return pct(v)
+	end
+	if key == "res" then
+		return (sum.rfire or 0) .. " / " .. (sum.rnature or 0) .. " / " .. (sum.rfrost or 0) .. " / " .. (sum.rshadow or 0) .. " / " .. (sum.rarcane or 0)
+	end
+	if key == "norange" then return "" end
+	return "-"
+end
+
+-- Etat minimal lu par la composition des sections (M.PANEL_ROWS).
+function M.InspectState(sum, unit, weap)
+	local _, class = UnitClass(unit)
+	local race
+	if UnitRace then
+		local _, r = UnitRace(unit)
+		race = r
+	end
+	local level = UnitLevel(unit)
+	if not level or level < 1 then level = 60 end
+	local main, off, rw = weap and weap[16], weap and weap[17], weap and weap[18]
+	local S = { class = class, level = level, hit = sum.hit or 0, dual = (main and off) and true or false,
+		hasDmg = main and true or false, hasRanged = rw and true or false,
+		canParry = M.CANPARRY[class] and true or false, canBlock = (M.CANBLOCK[class] and (sum.bv or 0) > 0) and true or false,
+		mana = M.MANAREG[class] and true or nil, spen = sum.spen or 0, apen = sum.apen or 0,
+		defense = level * 5 + (sum.defense or 0) }
+	S.skill = M.EstSkill(main, level, race, sum)
+	S.oskill = M.EstSkill(off, level, race, sum)
+	if main then
+		S.speed, S.dmin, S.dmax = main.speed, main.dmin, main.dmax
+		S.dps = (main.dmin + main.dmax) / 2 / main.speed
+		if S.dual then
+			S.offSpeed, S.omin, S.omax = off.speed, off.dmin, off.dmax
+			S.dps = S.dps + (off.dmin + off.dmax) / 2 / off.speed
+		end
+	end
+	if rw then
+		S.rskill = M.EstSkill(rw, level, race, sum)
+		S.rspeed, S.rmin, S.rmax = rw.speed, rw.dmin, rw.dmax
+	end
+	return S
+end
+
+-- Selection propre a l'inspection (memorisee) ; en role "auto" jamais modifie, les sections suivent la classe du joueur inspecte.
+function M.InspectSel()
+	local g = C.GetGlobal("charstats")
+	local rec = type(g) == "table" and g["#inspect"] or nil
+	if type(rec) == "table" then
+		local sec, off = {}, {}
+		if type(rec.sec) == "table" then for k, v in pairs(rec.sec) do if v and M.PANELSET[k] then sec[k] = true end end end
+		if type(rec.off) == "table" then for k, v in pairs(rec.off) do if v then off[k] = true end end end
+		M.iv.sel = { role = validRole(rec.role) and rec.role or "auto", sec = sec, off = off }
+		return
+	end
+	M.iv.sel = { role = "auto", sec = {}, off = {} }
+	M.WithInspect("sel", function() M.SetSections(M.Preset("auto")) end)
+end
+
+function M.InspectPlace()
+	local p, cf = M.iv.panel, M.iv.cf
+	p:ClearAllPoints()
+	if M.cfg.side == "left" then
+		p:SetPoint("TOPRIGHT", cf, "TOPLEFT", INS_L - GAP, -INS_T)
+	else
+		p:SetPoint("TOPLEFT", cf, "TOPRIGHT", GAP - INS_R, -INS_T)
+	end
+end
+
+function M.InspectBuild()
+	if M.iv then return end
+	local frame = getglobal("InspectFrame")
+	if not frame then return end                -- interface d'inspection pas encore chargee par le jeu
+	local par = getglobal("InspectPaperDollFrame") or frame
+	local lv = par:GetFrameLevel()
+	local p = CreateFrame("Frame", "ShikiUI_InspectStats", par)
+	p:SetWidth(M.cfg.width)
+	p:SetHeight(60)
+	if type(lv) == "number" then p:SetFrameLevel(lv + 2) end
+	local call = function(name, fn, a, b) M.WithInspect(name, fn, a, b) end
+	local lines = {}
+	local edBtn, roBtn, foot = M.BuildBody(p, lines, call)
+	M.iv = { panel = p, lines = lines, foot = foot, roBtn = roBtn, edBtn = edBtn, cf = frame, scroll = 0, ne = 0, nv = 0,
+		edit = false, ek = {}, ep = {}, ekey = {}, S = {} }
+	local btn = T.Button(par, "", 46, 16, function(b, m)
+		C.Set("charstats.inspect", not C.Get("charstats.inspect"))
+		M.Call("inspect", M.InspectTick)
+	end)
+	if type(lv) == "number" then btn:SetFrameLevel(lv + 6) end
+	btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -64, -14)
+	M.inspBtn = btn
+	T.GearButton(par, "charstats", { size = 16, point = "TOPRIGHT", x = -114, y = -15, title = L("msg.charstats.gear"),
+		onCreate = function(g)
+			g:ClearAllPoints()
+			g:SetPoint("RIGHT", btn, "LEFT", -4, 0)
+		end })
+end
+
+-- Minuterie : rien tant que la fenetre d'inspection est fermee ; relit quand le joueur ou un objet change, puis quelques fois de plus
+-- (le client recoit les infobulles avec un peu de retard).
+function M.InspectTick()
+	local frame = getglobal("InspectFrame")
+	if not M.on then
+		M.InspectStop()
+		return
+	end
+	if not frame or not frame:IsVisible() then
+		M.inspSig = nil
+		return
+	end
+	M.InspectBuild()
+	if not M.iv then return end
+	local p, wish = M.iv.panel, C.Get("charstats.inspect") and true or false
+	M.inspBtn:Show()
+	T.SetButtonText(M.inspBtn, L("msg.charstats.btn"))
+	T.SetSelected(M.inspBtn, wish)
+	if not wish then
+		p:Hide()
+		M.inspSig = nil
+		return
+	end
+	local unit = frame.unit or "target"
+	local name = UnitName(unit)
+	if not name then return end
+	M.inspUnit = unit
+	M.inspName = name
+	local peer = M.peerS and M.peerS[name]
+	if M.InMyGroup(name) then
+		local now = GetTime()
+		if M.askName ~= name or now - (M.askAt or 0) >= 10 then
+			M.askName, M.askAt = name, now
+			M.ShareSend("Q " .. name)
+		end
+	else
+		peer = nil
+	end
+	local sig = name
+	for slot = 1, 19 do sig = sig .. "|" .. tostring(GetInventoryItemLink(unit, slot) or "") end
+	if sig ~= M.inspSig then
+		M.inspSig = sig
+		M.inspLeft = 4
+		M.iv.scroll = 0
+		M.InspectSel()
+	end
+	if M.inspLeft <= 0 then return end
+	M.inspLeft = M.inspLeft - 1
+	local weap
+	M.inspSum, M.inspItems, weap = M.InspectScan(unit)
+	M.inspReal = peer and true or false
+	M.iv.S = peer or M.InspectState(M.inspSum, unit, weap)
+	p:Show()
+	M.InspectPlace()
+	M.WithInspect("refresh", M.Refresh)
+end
+
+function M.InspectStart()
+	SUI.On("CHAT_MSG_ADDON", M.OnShare)
+	if M.inspTask then return end
+	M.inspTask = SUI.Every(0.5, function() M.Call("inspect", M.InspectTick) end, "charstats.inspect", true)
+end
+
+function M.InspectStop()
+	SUI.Off("CHAT_MSG_ADDON", M.OnShare)
+	M.askName = nil
+	if M.inspTask then SUI.Cancel(M.inspTask) end
+	M.inspTask = nil
+	M.inspSig = nil
+	if M.iv then
+		M.iv.panel:Hide()
+		M.inspBtn:Hide()
+	end
+end
+
 -- ---------------------------------------------------------------- declaration
 SUI.RegisterCategory("charstats", 43)
 
@@ -1277,6 +1857,8 @@ local CS_OPTIONS = {
 		opt("width", "number", 25, 290, { min = 240, max = 360, step = 10 }),
 		opt("dec", "number", 35, 2, { min = 0, max = 2, step = 1 }),
 		opt("combat", "bool", 40, true),
+		opt("inspect", "bool", 15, true, { simple = true }),
+		opt("share", "bool", 16, true, { simple = true }),
 }
 -- Option commune du socle : visibilite conditionnelle (charstats.vis / .fade).
 if SUI.Visibility then
