@@ -252,6 +252,7 @@ function M.InvitePending()
 			SUI.Print(L("msg.social.invited", name))
 		end
 	end
+	table.setn(M.pendingQ, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 end
 
 function M.OnChat(ev, msg, sender)

@@ -176,6 +176,7 @@ end
 M.choices = {}
 local function fillChoices(list)
 	for i = getn(M.choices), 1, -1 do M.choices[i] = nil end
+	table.setn(M.choices, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for i = 1, getn(TOKENS) do tinsert(M.choices, TOKENS[i]) end
 	for i = 1, getn(list) do tinsert(M.choices, list[i]) end
 end

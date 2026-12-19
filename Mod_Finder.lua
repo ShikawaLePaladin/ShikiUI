@@ -723,7 +723,7 @@ end
 
 function M.RemoveAlert(n)
 	if n < 1 or n > M.nalerts then return false end
-	tremove(M.alerts, n)
+	for i = n, M.nalerts do M.alerts[i] = M.alerts[i + 1] end      -- pas de tremove : la liste est remplie par index
 	M.nalerts = M.nalerts - 1
 	M.SaveAlerts()
 	M.Sync()
@@ -2115,11 +2115,11 @@ function M.IgnoresFill()
 		n = n + 1
 		names[n] = nm
 	end
+	for i = getn(names), n + 1, -1 do names[i] = nil end      -- anciens noms en trop, AVANT le tri
 	table.sort(names, function(a, b) return slower(a) < slower(b) end)
 	for i = 1, n do
 		M.ListSet(lw, i, names[i], T.c.text, false, nil, M.IgnoreDelClick, names[i])
 	end
-	for i = n + 1, getn(names) do names[i] = nil end
 	lw.empty:SetText(L("msg.finder.ignores.empty"))
 	lw.foot:SetText(L("msg.finder.ignores.foot", M.nign, MAXIGN))
 	M.ListPaint(lw)

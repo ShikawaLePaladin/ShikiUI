@@ -387,6 +387,7 @@ function M.Scan()
 		if kind == "GameTooltip" or (nm and (strfind(strlower(nm), "tooltip", 1, true) or strfind(strlower(nm), "infobulle", 1, true))) then
 			if b.disp and b.disp ~= "leave" then M.Restore1(b) end
 			b.f.suiGrouped = nil
+			table.setn(M.btns, M.nbtn)      -- liste remplie par index : la longueur memorisee peut etre fausse
 			table.remove(M.btns, i)
 			M.nbtn = M.nbtn - 1
 		end

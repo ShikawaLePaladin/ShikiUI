@@ -453,6 +453,7 @@ function M.Reset()
 		M.Recycle(M.hist[i])
 		M.hist[i] = nil
 	end
+	table.setn(M.hist, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	M.ClearSeg(M.overall)
 	M.lastBoss = nil
 	M.CloseDetail()

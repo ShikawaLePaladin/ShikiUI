@@ -127,6 +127,7 @@ end
 -- Decoupe "a,b c" en mots minuscules dans le tableau out.
 local function words(s, out)
 	for i = getn(out), 1, -1 do out[i] = nil end
+	table.setn(out, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	local pos = 1
 	s = slower(s or "")
 	while pos <= slen(s) do
@@ -339,6 +340,7 @@ function M.Search(q)
 	q = slower(trim(q or ""))
 	local out = M.hres
 	for i = getn(out), 1, -1 do out[i] = nil end
+	table.setn(out, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	local st = M.Store()
 	if not st then return out end
 	local seq = 0
@@ -1007,6 +1009,7 @@ end
 
 function M.ClearToasts()
 	for i = getn(M.toasts), 1, -1 do M.toasts[i] = nil end
+	table.setn(M.toasts, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	M.ToastLayout()
 end
 
@@ -1645,6 +1648,8 @@ function M.Command(rest)
 						c.lines[i] = nil
 						c.src[i] = nil
 					end
+				table.setn(c.lines, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
+				table.setn(c.src, 0)
 				if c.open and c.slot then M.Render(M.win[c.slot]) end
 			end
 			SUI.Print(L("msg.messages.cleared.one", nm or arg, n))
