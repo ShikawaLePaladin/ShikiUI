@@ -66,6 +66,7 @@ function P.EnsureHud()
 	f:SetFrameStrata("LOW")
 	f:EnableMouse(true)
 	T.Backdrop(f, T.c.bg, T.c.border)
+	T.BgOpacity(f, "perf.bgopacity")
 	f.text = T.Text(f, 11, T.c.text, "CENTER")
 	f.text:SetPoint("CENTER", f, "CENTER", 0, 0)
 	P.hud = f
@@ -169,6 +170,7 @@ SUI.RegisterModule("perf", {
 	cost = "light",
 	options = {
 		{ key = "perf.hud", type = "bool", cat = "perf", label = "opt.perf.hud", tip = "tip.perf.hud", default = false, simple = true, order = 10 },
+		SUI.Theme.BgOption("perf.bgopacity", "perf", 15),
 		{ key = "perf.auto", type = "bool", cat = "perf", label = "opt.perf.auto", tip = "tip.perf.auto", default = false, simple = true, order = 20 },
 		{ key = "perf.autofps", type = "number", cat = "perf", label = "opt.perf.autofps", tip = "tip.perf.autofps",
 			min = 10, max = 45, step = 5, default = 25, order = 30 },

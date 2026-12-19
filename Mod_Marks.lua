@@ -140,6 +140,7 @@ function M.Build()
 	f:SetWidth(6 + MAXM * 27)
 	f:SetHeight(30)
 	T.Backdrop(f, T.c.panel, T.c.border)
+	T.BgOpacity(f, "marks.bgopacity")
 	f:SetFrameStrata("LOW")
 	f:EnableMouse(true)
 	f:SetClampedToScreen(true)
@@ -261,6 +262,7 @@ SUI.RegisterModule("marks", {
 	cost = "light",
 	options = {
 		opt("size", "number", 10, 24, { min = 16, max = 40, step = 2 }),
+		SUI.Theme.BgOption("marks.bgopacity", "marks", 13),
 		opt("vertical", "bool", 11, false),
 		opt("border", "bool", 12, true),
 	},

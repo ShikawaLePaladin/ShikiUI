@@ -249,6 +249,7 @@ function M.Build()
 	f:SetWidth(210)
 	f:SetHeight(M.BARH * M.MAXE + 8)
 	T.Backdrop(f, T.c.panel, T.c.border)
+	T.BgOpacity(f, "esport.bgopacity")
 	f:SetFrameStrata("HIGH")
 	f:EnableMouse(true)
 	f:SetClampedToScreen(true)
@@ -420,6 +421,7 @@ SUI.RegisterModule("esport", {
 	cost = "medium",
 	options = {
 		opt("lowfirst", "bool", 10, true, { simple = true }),
+		SUI.Theme.BgOption("esport.bgopacity", "esport", 25),
 		opt("drwindow", "number", 20, 15, { min = 5, max = 30, step = 1 }),
 	},
 	enable = function() M.Enable() end,

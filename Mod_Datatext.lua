@@ -101,6 +101,7 @@ end
 function M.Build()
 	if M.win then return end
 	local f = T.Panel(UIParent, 220, 20)
+	T.BgOpacity(f, "datatext.bgopacity")
 	f:SetFrameStrata("MEDIUM")
 	f:SetFrameLevel(30)   -- au-dessus de la zone du chat (qui avale les clics a cet endroit)
 	f:EnableMouse(false)
@@ -249,6 +250,7 @@ SUI.RegisterModule("datatext", {
 		opt("latency", "bool", 50, false, { simple = true }),
 		opt("xp", "bool", 60, false, { simple = true }),
 		opt("meters", "bool", 65, true, { simple = true }),
+		SUI.Theme.BgOption("datatext.bgopacity", "datatext", 68),
 		opt("scale", "number", 70, 100, { min = 70, max = 160, step = 5 }),
 	},
 	enable = function() M.Enable() end,

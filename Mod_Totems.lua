@@ -26,6 +26,8 @@ local strformat = string.format
 local EMPTY = ""
 
 M.ELEMENTS = { "earth", "fire", "water", "air" }
+M.ORDER = { "earth", "fire", "water", "air", "all", "recall" }      -- ordre des boutons de la barre
+M.RECALL = "Totemic Recall"     -- sort 45513 du serveur : reprend tous les totems et rend une partie du mana
 -- { cle, element, nom du sort (client anglais), duree en secondes ou nil }
 M.DATA = {
 	{ "earthbind", "earth", "Earthbind Totem", 45, "Totem Liens terrestres" }, { "stoneclaw", "earth", "Stoneclaw Totem", 15, "Totem Griffe de pierre" },
@@ -100,7 +102,7 @@ M.known = {}              -- nom -> texture (grimoire)
 M.applying = false
 M.sicon = {}
 M.cfg = { preset = "caster", earth = "none", fire = "searing", water = "manaspring", air = "tranquilair", size = 34, spacing = 3,
-	timer = true, warn = 10, vertical = false, allbutton = true, autoreset = true, alpha = 1, tick = 0.25, announce = false }
+	timer = true, warn = 10, vertical = false, allbutton = true, recallbutton = true, autoreset = true, alpha = 1, tick = 0.25, announce = false }
 
 function M.ReadConfig()
 	local cfg = M.cfg
@@ -112,6 +114,7 @@ function M.ReadConfig()
 	cfg.warn = C.Get("totems.warn")
 	cfg.vertical = C.Get("totems.vertical")
 	cfg.allbutton = C.Get("totems.allbutton")
+	cfg.recallbutton = C.Get("totems.recallbutton")
 	cfg.autoreset = C.Get("totems.autoreset")
 	cfg.alpha = C.Get("totems.alpha")
 	cfg.tick = C.Get("totems.tick")
@@ -162,6 +165,7 @@ function M.ScanBook()
 	if SUI.InCombat() then M.bookPending = true return end
 	M.bookPending = false
 	local known = {}
+	local rname, rtex = nil, nil
 	local i = 1
 	while true do
 		local name = GetSpellName(i, "spell")
@@ -170,10 +174,13 @@ function M.ScanBook()
 		if rec then
 			rec.cname = name   -- nom reel du grimoire (frFR chez OctoWow) : utilise pour l'incantation
 			known[rec.cname] = GetSpellTexture(i, "spell") or false
+		elseif SUI.Api.SpellEN(name) == M.RECALL then
+			rname, rtex = name, GetSpellTexture(i, "spell")
 		end
 		i = i + 1
 	end
 	M.known = known
+	M.recallName, M.recallTex = rname, rtex
 	M.Paint()
 end
 
@@ -185,7 +192,7 @@ end
 
 -- ---------------------------------------------------------------- pose et suivi
 function M.Place(name, now)
-	if SUI.Api.SpellEN(name) == "Totemic Recall" then M.Clear() return end
+	if SUI.Api.SpellEN(name) == M.RECALL then M.Clear() return end
 	local d = M.byName[name]
 	if not d then return end
 	local el = d.el
@@ -250,6 +257,13 @@ function M.Cast(el)
 	if not d then SUI.Print(L("msg.totems.none")) return false end
 	if not (d.cname and M.known[d.cname]) then SUI.Print(L("msg.totems.unknown", d.cname or d.name)) return false end
 	CastSpellByName(d.cname or d.name)
+	return true
+end
+
+-- Rappel totemique : reprend tous les totems poses (les durees s'effacent quand le jeu confirme le sort, jamais avant).
+function M.Recall()
+	if not M.recallName then SUI.Print(L("msg.totems.unknown", L("msg.totems.recall"))) return false end
+	CastSpellByName(M.recallName)
 	return true
 end
 
@@ -367,10 +381,32 @@ function M.PaintButton(el, now)
 	end
 end
 
+-- Bouton de rappel : vif quand un totem est pose, attenue sinon, tres pale si le sort n'est pas appris.
+function M.PaintRecall()
+	local b = M.btn.recall
+	if not b then return end
+	local state = M.recallName and 1 or 0
+	if state == 1 then
+		for i = 1, 4 do if M.cur[M.ELEMENTS[i]] then state = 2 end end
+	end
+	local tex = M.recallTex or M.RECALLTEX
+	if tex ~= b.lastTex then
+		b.lastTex = tex
+		b.icon:SetTexture(tex)
+		b.icon:Show()
+	end
+	if state ~= b.lastState then
+		b.lastState = state
+		b.icon:SetAlpha(state == 0 and 0.35 or (state == 1 and 0.6 or 1))
+	end
+end
+M.RECALLTEX = "Interface\\Icons\\Spell_Shaman_TotemRecall"      -- tant que le grimoire ne donne pas l'icone
+
 function M.Paint()
 	if not M.built then return end
 	local now = GetTime()
 	for i = 1, 4 do M.PaintButton(M.ELEMENTS[i], now) end
+	M.PaintRecall()
 end
 
 function M.Tick()
@@ -400,6 +436,8 @@ local function clickButton()
 	if not b.el then return end
 	if b.el == "all" then
 		M.CastAll()
+	elseif b.el == "recall" then
+		M.Recall()
 	elseif arg1 == "RightButton" then
 		M.Cycle(b.el)
 	else
@@ -412,6 +450,9 @@ local function enterButton()
 	GameTooltip:SetOwner(b, "ANCHOR_TOP")
 	if b.el == "all" then
 		GameTooltip:AddLine(L("msg.totems.alltip"))
+	elseif b.el == "recall" then
+		GameTooltip:AddLine(M.recallName or L("msg.totems.recall"))
+		GameTooltip:AddLine(L(M.recallName and "msg.totems.recalltip" or "msg.totems.recallno"))
 	else
 		local d = M.Selected(b.el)
 		GameTooltip:AddLine(d and d.name or L("msg.totems.none"))
@@ -459,6 +500,7 @@ function M.Build()
 	for i = 1, 4 do M.btn[M.ELEMENTS[i]] = M.BuildButton(h, M.ELEMENTS[i]) end
 	M.btn.all = M.BuildButton(h, "all")
 	M.btn.all.label:SetText(L("msg.totems.alllabel"))
+	M.btn.recall = M.BuildButton(h, "recall")
 	h.hint = h:CreateTexture(nil, "BACKGROUND")
 	h.hint:SetAllPoints(h)
 	h.hint:SetTexture(T.tex.white)
@@ -477,8 +519,8 @@ end
 -- Changement de style / d'accent : le repeint du theme remet la bordure neutre, on redessine l'etat de chaque bouton.
 function M.OnStyle()
 	if not M.built then return end
-	for i = 1, 5 do
-		local b = M.btn[i <= 4 and M.ELEMENTS[i] or "all"]
+	for i = 1, getn(M.ORDER) do
+		local b = M.btn[M.ORDER[i]]
 		b.lastState = nil
 		M.StyleButton(b, true)
 	end
@@ -494,16 +536,17 @@ function M.ApplyOptions()
 	if not M.built then return end
 	local c = M.cfg
 	local sz, sp = c.size, c.spacing
-	local order = { "earth", "fire", "water", "air", "all" }
-	local n = c.allbutton and 5 or 4
-	for i = 1, 5 do
+	local order = M.ORDER
+	local n = 0
+	for i = 1, getn(order) do
 		local b = M.btn[order[i]]
 		b:SetWidth(sz)
 		b:SetHeight(sz)
 		b:ClearAllPoints()
-		if i <= n then
-			if c.vertical then b:SetPoint("TOPLEFT", M.holder, "TOPLEFT", 0, -(i - 1) * (sz + sp))
-			else b:SetPoint("TOPLEFT", M.holder, "TOPLEFT", (i - 1) * (sz + sp), 0) end
+		if i <= 4 or (order[i] == "all" and c.allbutton) or (order[i] == "recall" and c.recallbutton) then
+			if c.vertical then b:SetPoint("TOPLEFT", M.holder, "TOPLEFT", 0, -n * (sz + sp))
+			else b:SetPoint("TOPLEFT", M.holder, "TOPLEFT", n * (sz + sp), 0) end
+			n = n + 1
 			b:Show()
 		else
 			b:Hide()
@@ -518,7 +561,7 @@ function M.ApplyOptions()
 	end
 	local V = SUI.Visibility
 	if V and V.byFrame[M.holder] then V.SetBase(M.holder, c.alpha) else M.holder:SetAlpha(c.alpha) end
-	for i = 1, 5 do
+	for i = 1, getn(order) do
 		local b = M.btn[order[i]]
 		b.lastKey, b.lastState, b.lastTex = -1, nil, nil
 		M.StyleButton(b)
@@ -678,6 +721,7 @@ SUI.RegisterModule("totems", {
 		opt("warn", "number", 90, 10, { min = 0, max = 30, step = 1 }),
 		opt("vertical", "bool", 100, false),
 		opt("allbutton", "bool", 110, true),
+		opt("recallbutton", "bool", 115, true, { simple = true }),
 		opt("autoreset", "bool", 120, true),
 		opt("announce", "bool", 130, false),
 		opt("alpha", "number", 140, 1, { min = 0.3, max = 1, step = 0.1 }),
@@ -702,7 +746,7 @@ SUI.RegisterCommand("totems", function(rest)
 	elseif word == "set" and arg then
 		if M.PRESETS[arg] then C.Set("totems.preset", arg) else SUI.Print(L("msg.totems.badpreset", arg)) end
 	elseif word == "recall" then
-		CastSpellByName("Totemic Recall")
+		M.Recall()
 	else
 		local n = 0
 		for i = 1, 4 do if M.cur[M.ELEMENTS[i]] then n = n + 1 end end

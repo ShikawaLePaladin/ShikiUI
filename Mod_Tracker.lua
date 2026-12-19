@@ -1003,6 +1003,7 @@ function M.Build()
 	f:SetHeight(20)
 	f:EnableMouse(true)
 	T.Backdrop(f, T.c.bg, T.c.border)
+	T.BgOpacity(f, "tracker.bgopacity")
 	M.text = T.Text(f, 11, T.c.text, "CENTER")
 	M.text:SetPoint("CENTER", f, "CENTER", 0, 0)
 	if SUI.Look then SUI.Look.ApplyText(M.text, "tracker", 11) end    -- police et taille : tracker.font / tracker.fontsize
@@ -1282,6 +1283,7 @@ end
 local TR_OPTIONS = {
 		opt("bar", "bool", 10, true, { simple = true, section = "mod.tracker.sec.display" }),
 		opt("width", "number", 20, 240, { min = 140, max = 400, step = 10, section = "mod.tracker.sec.display" }),
+		SUI.Theme.BgOption("tracker.bgopacity", "tracker", 25, { section = "mod.tracker.sec.display" }),
 		opt("hud", "bool", 30, false, { section = "mod.tracker.sec.display" }),
 		opt("days", "number", 40, 14, { min = 3, max = 30, step = 1, simple = true, section = "mod.tracker.sec.gold" }),
 		opt("valuemin", "number", 50, 1, { min = 0, max = 100, step = 1, section = "mod.tracker.sec.gold" }),

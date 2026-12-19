@@ -168,6 +168,7 @@ end
 function M.Build()
 	if M.win then return end
 	local f = T.Panel(UIParent, 120, 44)
+	T.BgOpacity(f, "buffwatch.bgopacity")
 	f:SetFrameStrata("LOW")
 	f:EnableMouse(false)
 	f:Hide()
@@ -229,6 +230,7 @@ end
 local options = {
 	opt("on", "bool", 5, true, { simple = true }),
 	opt("size", "number", 10, 26, { min = 16, max = 48, step = 2, simple = true }),
+	SUI.Theme.BgOption("buffwatch.bgopacity", "buffwatch", 15),
 	opt("timers", "bool", 20, true, { simple = true }),
 	opt("scan", "number", 30, 0.5, { min = 0.2, max = 2, step = 0.1 }),
 }

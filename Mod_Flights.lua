@@ -61,6 +61,7 @@ function M.Build()
 	f:SetWidth(WIDTH)
 	f:SetHeight(36)
 	T.Backdrop(f, T.c.bg, T.c.border)
+	T.BgOpacity(f, "flights.bgopacity")
 	M.title = T.Text(f, 11, T.c.text, "CENTER")
 	M.title:SetPoint("TOP", f, "TOP", 0, -5)
 	M.title:SetWidth(WIDTH - 12)
@@ -195,6 +196,7 @@ SUI.RegisterModule("flights", {
 	options = {
 		{ key = "flights.timer", type = "bool", cat = "flights", label = "opt.flights.timer", tip = "tip.flights.timer",
 			default = true, simple = true, order = 10 },
+		SUI.Theme.BgOption("flights.bgopacity", "flights", 15),
 		{ key = "flights.tip", type = "bool", cat = "flights", label = "opt.flights.tip", tip = "tip.flights.tip",
 			default = true, simple = true, order = 20 },
 	},

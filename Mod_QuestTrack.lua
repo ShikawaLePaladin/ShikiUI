@@ -1468,6 +1468,7 @@ function M.Build()
 	f:SetWidth(C.Get("questtrack.width"))
 	f:SetHeight(40)
 	T.Backdrop(f, T.c.bg, T.c.border)
+	T.BgOpacity(f, "questtrack.bgopacity")
 	f:Hide()
 	M.frame = f
 	f.head = T.Text(f, 11, T.c.dim, "LEFT")
@@ -2247,6 +2248,7 @@ SUI.RegisterModule("questtrack", {
 		opt("minilow", "bool", 25.9, false),
 		opt("giverhigh", "number", 26.5, 0, { min = 0, max = 10, step = 1 }),
 		opt("max", "number", 30, 8, { min = 3, max = 15, step = 1 }),
+		SUI.Theme.BgOption("questtrack.bgopacity", "questtrack", 41),
 		opt("width", "number", 40, 230, { min = 160, max = 400, step = 10 }),
 	},
 	enable = function() M.Enable() end,

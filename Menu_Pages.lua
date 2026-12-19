@@ -216,9 +216,24 @@ end
 function M.CtlNumText(f)
 	local c = f.cell
 	if not c or not c.opt then return end
-	SUI.Config.Set(c.opt.key, f.edit:GetText() or "")
+	f.edit.typing = nil
+	local s = string.gsub(f.edit:GetText() or "", ",", ".")      -- virgule decimale acceptee
+	SUI.Config.Set(c.opt.key, s)
 	M.RefreshCtl(c)
 	afterSet(c.opt)
+	M.SyncMod(c)
+end
+
+-- Pendant la frappe : la valeur s'applique des qu'elle est complete et dans les bornes (sauf reglages qui demandent un rechargement).
+function M.CtlNumLive(f)
+	local c = f.cell
+	local o = c and c.opt
+	if not o or o.reload or f.edit.typing ~= o.key then return end
+	local s = string.gsub(f.edit:GetText() or "", ",", ".")
+	local v = tonumber(s)
+	if not v or v < (o.min or 0) or v > (o.max or 100) or v == SUI.Config.Get(o.key) then return end
+	SUI.Config.Set(o.key, v)
+	T.SetSlider(f.slider, o.min or 0, o.max or 100, o.step or 1, v)
 	M.SyncMod(c)
 end
 
@@ -231,6 +246,12 @@ function NEW.c_slider()
 	f.edit:SetScript("OnEnterPressed", function()
 		M.CtlNumText(f)
 		this:ClearFocus()
+	end)
+	f.edit:SetScript("OnEditFocusGained", function() f.edit.typing = f.cell and f.cell.opt and f.cell.opt.key end)
+	f.edit:SetScript("OnTextChanged", function() M.CtlNumLive(f) end)
+	f.edit:SetScript("OnEditFocusLost", function()
+		f.edit.typing = nil
+		if f.cell and f.cell.opt then M.RefreshCtl(f.cell) end
 	end)
 	return f
 end
@@ -332,7 +353,7 @@ function M.RefreshCtl(c)
 		T.SetCheck(ctl, v)
 	elseif k == "slider" then
 		T.SetSlider(ctl.slider, o.min or 0, o.max or 100, o.step or 1, v)
-		ctl.edit:SetText(M.FmtNum(v, o))
+		if ctl.edit.typing ~= o.key then ctl.edit:SetText(M.FmtNum(v, o)) end      -- jamais pendant la frappe
 	elseif k == "drop" then
 		T.SetButtonText(ctl.btn, M.ChoiceLabel(o, v))
 	elseif k == "seg" then

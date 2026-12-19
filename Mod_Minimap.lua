@@ -1306,6 +1306,7 @@ function M.Build()
 	local holder = CreateFrame("Frame", "ShikiUI_Minimap", UIParent)
 	holder:SetFrameStrata("LOW")
 	T.Backdrop(holder, T.c.bg, T.c.border)
+	T.BgOpacity(holder, "minimap.bgopacity")
 	M.holder = holder
 	M.origParent = Minimap:GetParent()
 	M.origSize = { Minimap:GetWidth(), Minimap:GetHeight() }
@@ -1926,6 +1927,7 @@ local MM_OPTIONS = {
 		opt("shape", "choice", 10, "round", { choices = { "round", "square" }, simple = true }),
 		opt("size", "number", 20, 140, { min = 80, max = 320, step = 10, simple = true }),
 		opt("alpha", "number", 25, 1, { min = 0.3, max = 1, step = 0.1 }),
+		SUI.Theme.BgOption("minimap.bgopacity", "minimap", 26),
 		opt("wheel", "bool", 30, true, { simple = true }),
 		opt("coords", "bool", 40, true, { simple = true }),
 		opt("dec", "number", 41, 1, { min = 0, max = 2, step = 1 }),

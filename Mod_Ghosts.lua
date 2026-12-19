@@ -97,6 +97,7 @@ function M.Build()
 	if M.win then return end
 	local s = C.Get("ghosts.size") or 30
 	local f = T.Panel(UIParent, s + 50, s + 10)
+	T.BgOpacity(f, "ghosts.bgopacity")
 	f:SetFrameStrata("LOW")
 	f:EnableMouse(false)
 	f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -169,6 +170,7 @@ SUI.RegisterModule("ghosts", {
 	options = {
 		opt("hide", "bool", 10, false, { simple = true }),
 		opt("size", "number", 20, 30, { min = 20, max = 64, step = 2, simple = true }),
+		SUI.Theme.BgOption("ghosts.bgopacity", "ghosts", 25),
 		opt("duration", "number", 30, 20, { min = 5, max = 60, step = 1 }),
 	},
 	enable = function() M.Enable() end,
