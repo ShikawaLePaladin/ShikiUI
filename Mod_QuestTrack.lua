@@ -351,7 +351,8 @@ end
 -- Masques de pfQuest du joueur (race, classe) ; nil si inconnus (aucun filtre)
 function M.PlayerBits()
 	local ur, uc = glob("UnitRace"), glob("UnitClass")
-	local RACE = { Human = 1, Orc = 2, Dwarf = 4, NightElf = 8, Scourge = 16, Tauren = 32, Gnome = 64, Troll = 128 }
+	local RACE = { Human = 1, Orc = 2, Dwarf = 4, NightElf = 8, Scourge = 16, Tauren = 32, Gnome = 64, Troll = 128,
+		Goblin = 256, BloodElf = 512, HighElf = 512 }
 	local CLASS = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
 	local rb, cb
 	if ur then
@@ -368,6 +369,59 @@ end
 local function hasBit(mask, b)
 	local q = floor(mask / b)
 	return q - floor(q / 2) * 2 == 1
+end
+
+-- ---------------------------------------------------------------- quetes deja faites
+-- ClassicAPI : QueryQuestsCompleted demande au serveur la liste exacte, QUEST_QUERY_COMPLETE annonce son arrivee. Sans elle (ou si le serveur ne
+-- repond pas), on se rabat sur les quetes rendues que le guide a retenues et sur l'historique de pfQuest.
+M.srv = nil                  -- liste du serveur { [id] = true }, nil tant qu'elle n'est pas arrivee
+
+function M.AskDone()
+	M.askTask = nil
+	local q = glob("QueryQuestsCompleted")
+	if M.on and type(q) == "function" and type(glob("GetQuestsCompleted")) == "function" then pcall(q) end
+end
+
+-- Demande groupee : plusieurs appels rapproches n'en font qu'une
+function M.AskDoneSoon(delay)
+	if M.askTask then return end
+	M.askTask = SUI.After(delay, M.AskDone, "questtrack.done")
+end
+
+function M.OnEnter()
+	M.Queue()
+	M.AskDoneSoon(4)
+end
+
+function M.OnDone()
+	local g = glob("GetQuestsCompleted")
+	if type(g) ~= "function" then return end
+	local ok, t = pcall(g)
+	if not ok or type(t) ~= "table" then return end
+	M.srv = t
+	M.RefreshMap()
+end
+
+function M.RefreshMap()
+	local Cx = SUI.Codex
+	if Cx and Cx.trackFn == M.Recs and Cx.PinOnMapEvent then Cx.PinOnMapEvent() end
+end
+
+function M.DoneSet()
+	if M.srv then return M.srv end
+	local out = {}
+	local all = C.GetGlobal("guidedone")
+	local un, rn = glob("UnitName"), glob("GetRealmName")
+	local key = tostring(un and un("player") or "?") .. "-" .. tostring(rn and rn() or "?")
+	local mine = type(all) == "table" and all[key]
+	if type(mine) == "table" then
+		for id in pairs(mine) do out[id] = true end
+	end
+	local pf = glob("pfQuest_history")
+	if type(pf) == "table" then
+		for id in pairs(pf) do out[id] = true end
+	end
+	return out
 end
 
 function M.GiverStart()
@@ -455,7 +509,7 @@ local function inLogId(P, id)
 end
 
 -- Enregistrements des donneurs de la zone affichee (c, z) selon le niveau, la race et la classe du joueur ; nil si aucun
-function M.GiverRec(Cx, c, z)
+function M.GiverRec(Cx, c, z, ctx)
 	if not M.gready or not c or not z or z <= 0 then return nil end
 	local P = Cx.P
 	local ul = glob("UnitLevel")
@@ -464,12 +518,19 @@ function M.GiverRec(Cx, c, z)
 	local low = C.Get("questtrack.giverlow")
 	local high = C.Get("questtrack.giverhigh")
 	if type(high) ~= "number" then high = 0 end
+	-- cases des filtres de la carte : sans limite vers le haut / vers le bas
+	local mini = ctx == "mini"
+	if C.Get(mini and "questtrack.minihigh" or "questtrack.showhigh") then high = 100 end
+	if C.Get(mini and "questtrack.minilow" or "questtrack.showlow") then low = 100 end
 	local rb, cb = M.PlayerBits()
 	M.zinfo = nil
+	local done = C.Get("questtrack.hidedone") and M.DoneSet() or nil
 	local out = nil
-	M.gz = M.gz or {}
+	-- un jeu d'enregistrements par carte : la carte du monde et la minicarte n'ont pas forcement les memes filtres
+	M.gz = M.gz or { map = {}, mini = {} }
+	local cache = mini and M.gz.mini or M.gz.map
 	for zid, list in pairs(M.gby) do
-		local gz = M.gz[zid]
+		local gz = cache[zid]
 		if gz == nil then
 			local en, fr = P.ZoneBoth(zid)
 			if en then
@@ -477,7 +538,7 @@ function M.GiverRec(Cx, c, z)
 			else
 				gz = false
 			end
-			M.gz[zid] = gz
+			cache[zid] = gz
 		end
 		if gz and Cx.PinHere(gz, c, z) then
 			local cells, pins = {}, {}
@@ -493,6 +554,7 @@ function M.GiverRec(Cx, c, z)
 				if ok and e.races ~= 0 and rb and not hasBit(e.races, rb) then ok = false end
 				if ok and e.classes ~= 0 and cb and not hasBit(e.classes, cb) then ok = false end
 				if ok and M.Masked(e.id) then ok = false end
+				if ok and done and done[e.id] then ok = false end
 				if ok then
 					local title = P.QuestTitle(e.id)
 					if title and not inLog(title) and not inLogId(P, e.id) then
@@ -973,7 +1035,7 @@ function M.Recs(c, z, ctx)
 	if wantGiv then
 		if M.gready then
 			if not c then c, z = Cx.MapCur() end
-			local g = M.GiverRec(Cx, c, z)
+			local g = M.GiverRec(Cx, c, z, ctx)
 			for i = 1, g and getn(g) or 0 do tinsert(out, g[i]) end
 			if ctx == nil then M.ZoneLabel() end
 		else
@@ -997,7 +1059,7 @@ M.mpins = {}
 
 -- Zones (numero de zone des donnees = numero de zone pfQuest) : { largeur, hauteur } en yards
 M.YARDS = {
-	[5581]={3241,2157}, [5602]={5387,3584}, [5642]={7856,5241},
+	[5561]={3098,2068}, [5581]={3241,2157}, [5602]={5387,3584}, [5642]={7856,5241},
 	[0]={35200,23467}, [1]={4925,3283}, [3]={2488,1658}, [4]={3350,2233}, [8]={2294,1529}, [10]={2700,1800}, [11]={4135,2756}, [12]={3471,2315},
 	[14]={5288,3525}, [15]={5250,3500}, [16]={5071,3381}, [17]={10133,6756}, [25]={712,469}, [28]={4300,2867}, [33]={6381,4254}, [36]={2800,1867},
 	[38]={2758,1840}, [40]={3500,2333}, [41]={2500,1667}, [44]={2171,1448}, [45]={3600,2400}, [46]={2929,1952}, [47]={3850,2567}, [51]={2231,1488},
@@ -1515,6 +1577,7 @@ function M.Scan()
 	-- numeros deja resolus : repris par titre + niveau (la lecture repart de zero a chaque changement)
 	local old = M.list
 	M.list = list
+	if getn(list) < getn(old) then M.AskDoneSoon(2) end      -- quete rendue (ou abandonnee) : la liste du serveur a pu changer
 	for i = 1, getn(list) do
 		for k = 1, getn(old) do
 			if old[k].title == list[i].title and old[k].level == list[i].level and old[k].id ~= nil then
@@ -2053,7 +2116,7 @@ function M.OnKey(key, value)
 		M.LogPaint()
 	end
 	if key == "questtrack.mask" then M.PinChanged() M.apick = 0 end
-	if key == "questtrack.mask" or key == "questtrack.pins" or key == "questtrack.givers" or key == "questtrack.giverlow" or key == "questtrack.giverhigh" or key == "questtrack.hide" then
+	if key == "questtrack.mask" or key == "questtrack.pins" or key == "questtrack.givers" or key == "questtrack.giverlow" or key == "questtrack.giverhigh" or key == "questtrack.hidedone" or key == "questtrack.showhigh" or key == "questtrack.showlow" or key == "questtrack.hide" then
 		local Cx = SUI.Codex
 		if Cx and Cx.PinOnMapEvent then Cx.PinOnMapEvent() end
 	end
@@ -2062,7 +2125,8 @@ end
 function M.Enable()
 	M.on = true
 	SUI.On("QUEST_LOG_UPDATE", M.Queue)
-	SUI.On("PLAYER_ENTERING_WORLD", M.Queue)
+	SUI.On("PLAYER_ENTERING_WORLD", M.OnEnter)
+	SUI.On("QUEST_QUERY_COMPLETE", M.OnDone)
 	SUI.On("ZONE_CHANGED_NEW_AREA", M.OnZone)
 	SUI.On("WORLD_MAP_UPDATE", M.LegendEvent)
 	if not M.watching then
@@ -2071,6 +2135,7 @@ function M.Enable()
 	end
 	M.Sync()
 	M.Queue()
+	M.AskDoneSoon(4)
 	M.RingButton()
 	M.ArrowSync()
 	M.LogSync()
@@ -2084,7 +2149,8 @@ function M.Disable()
 	M.RingButton()
 	M.LogSync()
 	SUI.Off("QUEST_LOG_UPDATE", M.Queue)
-	SUI.Off("PLAYER_ENTERING_WORLD", M.Queue)
+	SUI.Off("PLAYER_ENTERING_WORLD", M.OnEnter)
+	SUI.Off("QUEST_QUERY_COMPLETE", M.OnDone)
 	SUI.Off("ZONE_CHANGED_NEW_AREA", M.OnZone)
 	SUI.Off("WORLD_MAP_UPDATE", M.LegendEvent)
 	if M.task then
@@ -2094,6 +2160,10 @@ function M.Disable()
 	M.Sync()
 	M.MiniSync()
 	if M.frame then M.frame:Hide() end
+	if M.askTask then
+		SUI.Cancel(M.askTask)
+		M.askTask = nil
+	end
 	if M.resTask then
 		SUI.Cancel(M.resTask)
 		M.resTask = nil
@@ -2170,7 +2240,12 @@ SUI.RegisterModule("questtrack", {
 		opt("mark", "bool", 26.7, true, { simple = true }),
 		opt("legend", "bool", 26.8, true),
 		opt("legendmine", "bool", 26.9, true),
-		opt("giverhigh", "number", 26.5, 3, { min = 0, max = 10, step = 1 }),
+		opt("hidedone", "bool", 25.5, true, { simple = true }),
+		opt("showhigh", "bool", 25.6, false, { simple = true }),
+		opt("showlow", "bool", 25.7, false, { simple = true }),
+		opt("minihigh", "bool", 25.8, false),
+		opt("minilow", "bool", 25.9, false),
+		opt("giverhigh", "number", 26.5, 0, { min = 0, max = 10, step = 1 }),
 		opt("max", "number", 30, 8, { min = 3, max = 15, step = 1 }),
 		opt("width", "number", 40, 230, { min = 160, max = 400, step = 10 }),
 	},

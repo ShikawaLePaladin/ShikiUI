@@ -138,6 +138,13 @@ function P.CheckQuests(q)
 			if not q.fr.z[id] then q.fr.z[id] = nm end
 		end
 	end
+	-- zones ajoutees par le serveur : les donnees (zk) n'en connaissaient que quelques-unes, et une zone absente de zk n'affiche RIEN
+	-- (Norsevent, Confins sinistres, Lapidis...). Toutes celles de M.MAPFILE ont une carte du monde dans le client.
+	if type(q.zk) == "table" then
+		for id in pairs(M.MAPFILE) do
+			if not q.zk[id] then q.zk[id] = 2 end
+		end
+	end
 	local why = "ok"
 	P.have[P.QADDON] = q.schema
 	if q.schema ~= P.SCHEMA then
@@ -1728,6 +1735,7 @@ M.MAPFILE = {
 	[1377] = "Silithus", [1497] = "Undercity", [1519] = "Stormwind", [1537] = "Ironforge", [1637] = "Ogrimmar",
 	[1638] = "ThunderBluff", [1657] = "Darnassis",
 	-- zones ajoutees par Turtle / Octo (WorldMapArea.dbc du client)
+	[408] = "Gillijim", [616] = "Hyjal", [2040] = "AlahThalas", [5121] = "TelAbim", [5179] = "Gilneas", [5561] = "Balor",
 	[409] = "Lapidis", [4012] = "ScarletEnclave", [5024] = "Icepoint", [5225] = "ThalassianHighlands", [5536] = "BlackstoneIsland",
 	[5581] = "Northwind", [5602] = "GrimReaches", [5642] = "Moonwhisper",
 }
