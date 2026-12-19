@@ -66,13 +66,15 @@ M.gearDirty = true
 M.talentDirty = true
 M.layoutDirty = true
 M.S = { stat = { 0, 0, 0, 0, 0 }, res = { 0, 0, 0, 0, 0, 0 }, level = 60, class = "", armor = 0, shield = false, ap = 0, crit = 0,
-	hit = 0, skill = 0, oskill = 0, speed = 0, dmin = 0, dmax = 0, omin = 0, omax = 0, hasDmg = false, dual = false, dps = 0,
+	hit = 0, rhit = 0, ohit = 0, skill = 0, oskill = 0, speed = 0, dmin = 0, dmax = 0, omin = 0, omax = 0, hasDmg = false, dual = false, dps = 0,
 	rap = 0, rcrit = 0, rskill = 0, rspeed = 0, rmin = 0, rmax = 0, hasRanged = false, sp = 0, heal = 0, scrit = 0, shit = 0,
 	mp5 = 0, haste = 0, spen = 0, apen = 0, defense = 0, defBonus = 0, dodge = 0, parry = 0, block = 0, canParry = false,
 	canBlock = false, bv = 0, hp = 0, regOut = 0, regIn = 0 }
 M.gear = { hit = 0, shit = 0, scrit = 0, sp = 0, heal = 0, mp5 = 0, haste = 0, spen = 0, apen = 0, bv = 0, shield = 0, crit = 0,
 	dodge = 0, parry = 0, block = 0 }
-M.tal = { hit = 0, shit = 0, casting = 0 }
+M.tal = { hit = 0, mhit = 0, dhit = 0, ohit = 0, rhit = 0, shit = 0, casting = 0, haste = 0, apen = 0, apmace = 0, spen = 0, bvmod = 0,
+	crit = 0, rcrit = 0, dodge = 0, parry = 0, block = 0 }
+M.talx = { shx = {}, scx = {} }      -- bonus d'une ecole ou d'un sort : { nom du talent, valeur }
 M.cfg = { show = true, side = "right", width = 290, combat = true, dec = 2 }
 M.sel = { role = "auto", sec = {}, off = {} }
 M.edit = false
@@ -135,51 +137,89 @@ M.PATS = {
 	{ "^Equip: Increases your chance to parry an attack by (%d+)%%", "parry" },
 	{ "^Equip: Increases your chance to block attacks with a shield by (%d+)%%", "block" },
 }
+-- Talents de toutes les classes (textes releves dans Talent.dbc et Spell.dbc), compares au texte PLIE (Api.Fold) dans les deux langues.
+-- { motif, seau... } ; "=shx" et "=scx" : bonus propre a une ecole ou a un sort, garde a part avec le nom du talent (montre au survol).
 M.TALPATS = {
-	{ "Increases your chance to hit with melee weapons by (%d+)%%", "hit" },
-	{ "Increases your chance to hit with spells by (%d+)%%", "shit" },
-	{ "(%d+)%% of your [Mm]ana regeneration to continue while casting", "casting" },
-	{ "Increases your chance to hit with melee and ranged attacks by (%d+)%%", "hit" },
-	{ "Increases your chance to hit with melee attacks and spells by (%d+)%%", "hit" },
-	{ "Increases your chance to hit with melee attacks and spells by (%d+)%%", "shit" },
-}
--- Client francais : memes seaux, compares au texte PLIE (Api.Fold : minuscules, sans accents, sans espace autour des deux-points).
--- Phrases relevees dans Spell.dbc, SpellItemEnchantment.dbc et GlobalStrings du client. "1%" ou "1 %" selon les phrases.
-M.PATS.fr = {
-	{ "^equipe:augmente vos chances de toucher de (%d+) ?%%%.?$", "hit" },
-	{ "^equipe:augmente vos chances de toucher avec des sorts de (%d+) ?%%", "shit" },
-	{ "^equipe:augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques", "hit" },
-	{ "^equipe:augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques", "shit" },
-	{ "^equipe:augmente vos chances d'infliger un coup critique avec vos sorts de (%d+) ?%%", "scrit" },
-	{ "^equipe:augmente de (%d+) ?%% vos chances de reussir un coup critique avec les sorts et les attaques", "scrit" },
-	{ "^equipe:augmente de (%d+) ?%% vos chances de reussir un coup critique avec les sorts et les attaques", "crit" },
-	{ "^equipe:augmente les degats et les soins pro%a+ par les sorts et effets magiques de (%d+) au maximum", "sp" },
-	{ "^equipe:augmente les soins prodigues par les sorts et effets de (%d+) au maximum", "heal" },
-	{ "^equipe:rend (%d+) points? de mana toutes les 5 sec", "mp5" },
-	{ "^soins %+(%d+) et %d+ mana toutes les 5 sec", "heal" },
-	{ "^soins %+%d+ et (%d+) mana toutes les 5 sec", "mp5" },
-	{ "^%+(%d+) points? de mana toutes les 5 sec", "mp5" },
-	{ "^equipe:diminue les resistances magiques des cibles de vos sorts de (%d+)", "spen" },
-	{ "^%+(%d+) a la penetration des sorts", "spen" },
-	{ "^equipe:vos attaques ignorent (%d+)", "apen" },
-	{ "^penetration d'armure %+(%d+)", "apen" },
-	{ "^equipe:augmente l[ea] %a+ de blocage de votre bouclier de (%d+)", "bv" },
-	{ "^bloquer:(%d+)$", "bv" },
-	{ "^equipe:augmente l[ea] hate.- de (%d+) ?%%", "haste" },
-	{ "^equipe:augmente de (%d+) ?%% votre vitesse d'attaque et d'incantation", "haste" },
-	{ "^equipe:augmente votre vitesse d'incantation de (%d+) ?%%", "haste" }, { "^%+(%d+)%% hate", "haste" },
-	{ "^equipe:augmente vos chances d'infliger un coup critique de (%d+) ?%%", "crit" },
-	{ "^equipe:augmente vos chances d'esquiver une attaque de (%d+) ?%%", "dodge" },
-	{ "^equipe:augmente vos chances de parer une attaque de (%d+) ?%%", "parry" },
-	{ "^equipe:augmente vos chances de bloquer les attaques avec un bouclier de (%d+) ?%%", "block" },
-	{ "^equipe:augmente de (%d+) ?%% vos chances de bloquer les attaques", "block" },
-}
-M.TALPATS.fr = {
-	{ "^augmente vos chances de toucher avec les armes de melee de (%d+) ?%%", "hit" },
-	{ "^augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "hit" },
-	{ "^augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "shit" },
-	{ "^vous confere (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
-	{ "^vous permet de conserver (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+	-- toucher
+	{ "increases your chance to hit with melee weapons by (%d+)%%", "mhit" },
+	{ "augmente vos chances de toucher avec les armes de melee de (%d+) ?%%", "mhit" },
+	{ "increases your chance to hit with melee and ranged attacks by (%d+)%%", "hit" },
+	{ "increases hit chance by (%d+)%%", "hit" },
+	{ "and by an additional (%d+)%% while dual wielding", "dhit" },
+	{ "^augmente vos chances de toucher de (%d+) ?%%", "hit" },
+	{ "et de (%d+) ?%% supplementaires lorsque vous maniez deux armes", "dhit" },
+	{ "your chance to hit with your offhand weapon by (%d+)%%", "ohit" },
+	{ "et de (%d+) ?%% vos chances de toucher avec cette arme", "ohit" },
+	{ "chance to hit with wands.- by %d+%% and (%d+)%%", "rhit" },
+	{ "et de (%d+) ?%% vos degats et vos chances de toucher avec les baguettes", "rhit" },
+	{ "chance to hit with spells by (%d+)%%%.?$", "shit" },
+	{ "chance to hit with melee attacks and spells by (%d+)%%", "hit", "shit" },
+	{ "chance to hit with spells and melee attacks by (%d+)%%", "hit", "shit" },
+	{ "augmente egalement de (%d+) ?%% vos chances de toucher avec les attaques en melee et les sorts", "hit", "shit" },
+	{ "augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "hit", "shit" },
+	{ "augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques en melee", "hit", "shit" },
+	{ "chance that the opponent can resist your .- spells by (%d+)%%", "=shx" },
+	{ "chance for enemies to resist your .- spells by (%d+)%%", "=shx" },
+	{ "target's chance to resist your shadow spells by (%d+)%%", "=shx" },
+	{ "reduit de (%d+) ?%% les chances que votre adversaire resiste a vos sorts", "=shx" },
+	{ "reduit de (%d+) ?%% les chances qu'ont les ennemis de resister a vos sorts", "=shx" },
+	{ "reduit de (%d+) ?%% les chances de votre cible de resister a vos sorts", "=shx" },
+	{ "reduit de (%d+) ?%% les chances de vos ennemis de resister a vos sorts", "=shx" },
+	-- mana, hate des sorts, penetration
+	{ "(%d+)%% of your mana regeneration to continue while casting", "casting" },
+	{ "vous confere (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+	{ "vous permet de conserver (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+	{ "your total intellect by %d+%% and your spell casting speed by (%d+)%%", "haste" },
+	{ "votre intelligence totale et de (%d+) ?%% votre vitesse d'incantation", "haste" },
+	{ "causes your attacks to ignore (%d+) of your target's armor%.", "apen" },
+	{ "permet a vos attaques d'ignorer (%d+) points d'armure de votre cible", "apen" },
+	{ "causes your attacks to ignore (%d+) of your target's armor per level", "apmace" },
+	{ "vos attaques ignorent (%d+) points d'armure de la cible par niveau", "apmace" },
+	{ "target's resistance to all your spells by (%d+)", "spen" },
+	{ "reduit de (%d+) la resistance de votre cible a tous les types de magie", "spen" },
+	-- valeur de blocage
+	{ "amount of damage absorbed by your shield by (%d+)%%", "bvmod" },
+	{ "increases the amount blocked by (%d+)%%", "bvmod" },
+	{ "augmente de (%d+) ?%% les degats absorbes par votre bouclier", "bvmod" },
+	{ "et de (%d+) ?%% la quantite de degats absorbes par votre bouclier", "bvmod" },
+	{ "augmente de (%d+) ?%% le nombre de points de degats bloques", "bvmod" },
+	-- critique, esquive, parade, blocage : comptes seulement quand le jeu ne donne pas la valeur
+	{ "^increases your critical strike chance by (%d+)%%", "crit", "rcrit" },
+	{ "critical strike chance with all attacks by (%d+)%%", "crit", "rcrit" },
+	{ "critical strike chance with ranged weapons by (%d+)%%", "rcrit" },
+	{ "chance to get a critical strike with melee weapons by (%d+)%%", "crit" },
+	{ "chance to get a critical strike with your weapon attacks by (%d+)%%", "crit" },
+	{ "^augmente vos chances d'infliger un coup critique de (%d+) ?%%", "crit", "rcrit" },
+	{ "augmente de (%d+) ?%% vos chances d'infliger un coup critique avec toutes vos attaques", "crit", "rcrit" },
+	{ "augmente vos chances de coup critique avec les armes a distance de (%d+) ?%%", "rcrit" },
+	{ "augmente vos chances d'infliger un coup critique avec les armes de melee de (%d+) ?%%", "crit" },
+	{ "augmente de (%d+) ?%% vos chances d'infliger un coup critique avec votre arme", "crit" },
+	{ "^increases your dodge chance by (%d+)%%", "dodge" },
+	{ "and chance to dodge by an additional (%d+)%%", "dodge" },
+	{ "^augmente vos chances d'esquiver une attaque de (%d+) ?%%", "dodge" },
+	{ "et vos chances d'esquiver de (%d+) ?%% supplementaires", "dodge" },
+	{ "^increases your parry chance by (%d+)%%", "parry" },
+	{ "^increases your parry chance and attack speed by (%d+)%%", "parry" },
+	{ "^augmente vos chances de parer de (%d+) ?%%", "parry" },
+	{ "^augmente de (%d+) ?%% vos chances de parade et votre vitesse d'attaque", "parry" },
+	{ "^increases your chance to block attacks with a shield by (%d+)%%", "block" },
+	{ "^augmente de (%d+) ?%% vos chances de bloquer les attaques avec ", "block" },
+	-- critique de certains sorts
+	{ "critical e?f?f?e?c?t?s?t?r?i?k?e? ?chance of your .-spells? by (%d+)%%", "=scx" },
+	{ "critical strike chance of your .-spells by an additional (%d+)%%", "=scx" },
+	{ "critical effect chance of your holy light and flash of light by (%d+)%%", "=scx" },
+	{ "critical strike with holy shock by (%d+)%%", "=scx" },
+	{ "critical strike chance of all your spells against frozen targets by (%d+)%%", "=scx" },
+	{ "critique avec votre sort .- de (%d+) ?%%", "=scx" },
+	{ "critique avec vos sorts [^,]- de (%d+) ?%%", "=scx" },
+	{ "critique avec horion sacre de (%d+) ?%%", "=scx" },
+	{ "augmente de (%d+) ?%% vos chances d'infliger un coup critique avec %a* ?vos sorts", "=scx" },
+	{ "augmente de (%d+) ?%% supplementaires vos chances d'infliger un coup critique avec vos sorts", "=scx" },
+	{ "augmente de (%d+) ?%% les chances d'infliger un coup critique avec vos sorts", "=scx" },
+	{ "augmente de (%d+) ?%% les chances d'infliger un coup critique avec votre sort", "=scx" },
+	{ "augmente de (%d+) ?%% vos chances de realiser un coup critique avec votre sort", "=scx" },
+	{ "augmente de (%d+) ?%% les degats de vos sorts et vos chances d'obtenir un coup critique", "=scx" },
+	{ "augmente de (%d+) ?%% les chances de coup critique de vos sorts instantanes", "=scx" },
 }
 local FRGAME = (GetLocale and GetLocale() == "frFR") and true or false
 
@@ -252,8 +292,8 @@ function R.TotalAvoid(defBonus, dodge, parry, block, levelDiff)
 	return total
 end
 -- shieldBlockValue
-function R.BlockValue(str, flat)
-	local v = floor((flat or 0) + (str or 0) / 20 - 1)
+function R.BlockValue(str, flat, mod)
+	local v = floor(((flat or 0) + (str or 0) / 20 - 1) * (1 + (mod or 0) / 100))
 	if v < 0 then v = 0 end
 	return v
 end
@@ -345,6 +385,44 @@ function M.ReadLines(bucket, pats, stopAtNext)
 	end
 end
 
+-- Une ligne de texte de talent : remplit M.tal et M.talx
+function M.TalentText(text, name)
+	local low = SUI.Api.Fold(text)
+	for k = 1, getn(M.TALPATS) do
+		local p = M.TALPATS[k]
+		local _, _, v = strfind(low, p[1])
+		if v then
+			v = tonumber(v)
+			for i = 2, 3 do
+				local b = p[i]
+				if b and strfind(b, "^=") then
+					local list = M.talx[strsub(b, 2)]
+					local last = list[getn(list)]
+					if not last or last[1] ~= name then tinsert(list, { name, v }) end      -- un talent ne compte qu'une fois
+				elseif b then
+					M.tal[b] = M.tal[b] + v
+				end
+			end
+		end
+	end
+end
+
+function M.ReadTalent(name)
+	local tip = M.tip
+	local n = tip:NumLines()
+	if n > MAXLINES then n = MAXLINES end
+	local nextRank = getglobal("TOOLTIP_TALENT_NEXT_RANK")          -- "Prochain rang :" sur un client francais
+	if type(nextRank) ~= "string" or nextRank == "" then nextRank = "Next rank" end
+	for i = 1, n do
+		local fs = getglobal(M.lineNames[i])
+		local text = fs and fs:GetText()
+		if text then
+			if strfind(text, "^Next rank") or strfind(text, nextRank, 1, true) then return end
+			M.TalentText(text, name)
+		end
+	end
+end
+
 -- Numero d'objet d'un emplacement d'equipement, ou nil
 local function slotItem(unit, slot)
 	local link = GetInventoryItemLink and GetInventoryItemLink(unit, slot)
@@ -358,6 +436,14 @@ function M.HasShield(unit)
 	if not id or not GetItemInfo then return false end
 	local _, _, _, _, _, _, _, loc = GetItemInfo(id)
 	return loc == "INVTYPE_SHIELD"
+end
+
+-- La main droite tient-elle une masse ?
+function M.MainMace()
+	local id = slotItem("player", 16)
+	if not id or not GetItemInfo then return false end
+	local _, _, _, _, _, sub = GetItemInfo(id)
+	return type(sub) == "string" and (strfind(sub, "Mace") or strfind(sub, "^Masse")) and true or false
 end
 
 function M.ScanGear()
@@ -377,13 +463,14 @@ function M.ScanTalents()
 	M.talentDirty = false
 	M.BuildTip()
 	zero(M.tal)
+	M.talx.shx, M.talx.scx = {}, {}
 	for tab = 1, GetNumTalentTabs() do
 		for i = 1, GetNumTalents(tab) do
-			local _, _, _, _, rank = GetTalentInfo(tab, i)
+			local name, _, _, _, rank = GetTalentInfo(tab, i)
 			if rank and rank > 0 then
 				M.tip:SetOwner(UIParent, "ANCHOR_NONE")
 				M.tip:SetTalent(tab, i)
-				M.ReadLines(M.tal, M.TALPATS, true)
+				M.ReadTalent(name)
 			end
 		end
 	end
@@ -437,9 +524,8 @@ function M.CalcMelee()
 	if cc then
 		S.crit, S.critRead = cc, true
 	else
-		S.crit, S.critRead = R.PhysCrit(S.class, S.stat[2]) + g.crit, false
+		S.crit, S.critRead = R.PhysCrit(S.class, S.stat[2]) + g.crit + tl.crit, false
 	end
-	S.hit = g.hit + tl.hit
 	local mainBase, mainMod, offBase, offMod = UnitAttackBothHands("player")
 	S.skill = mainBase + mainMod
 	S.oskill = (offBase or 0) + (offMod or 0)
@@ -449,6 +535,9 @@ function M.CalcMelee()
 	S.dmin, S.dmax, S.omin, S.omax = dmin, dmax, omin or 0, omax or 0
 	S.hasDmg = (speed and speed > 0) and true or false
 	S.dual = (offSpeed and not S.shield) and true or false
+	S.hit = g.hit + tl.hit + tl.mhit + (S.dual and tl.dhit or 0)
+	S.rhit = g.hit + tl.hit + tl.rhit + (S.dual and tl.dhit or 0)      -- tl.mhit : armes de melee seulement ; tl.rhit : baguettes
+	S.ohit = tl.ohit                                                   -- en plus, pour la seule main gauche
 	local dps = 0
 	if S.hasDmg then
 		dps = (dmin + dmax) / 2 / speed
@@ -465,7 +554,7 @@ function M.CalcRanged()
 	if rc then
 		S.rcrit, S.rcritRead = rc, true
 	else
-		S.rcrit, S.rcritRead = R.PhysCrit(S.class, S.stat[2]) + M.gear.crit, false
+		S.rcrit, S.rcritRead = R.PhysCrit(S.class, S.stat[2]) + M.gear.crit + M.tal.rcrit, false
 	end
 	local rsb, rsm = UnitRangedAttack("player")
 	S.rskill = (rsb or 0) + (rsm or 0)
@@ -495,12 +584,13 @@ function M.CalcSpell()
 	end
 	S.shit = g.shit + tl.shit
 	S.mp5 = g.mp5
-	S.haste = g.haste
-	S.spen, S.apen = g.spen, g.apen
+	S.haste = g.haste + tl.haste
+	S.spen, S.apen = g.spen + tl.spen, g.apen + tl.apen
+	if tl.apmace > 0 and M.MainMace() then S.apen = S.apen + tl.apmace * lvl end      -- Maitre d'armes : masses seulement
 end
 
 function M.CalcDefense()
-	local S, g = M.S, M.gear
+	local S, g, tl = M.S, M.gear, M.tal
 	local lvl, class = S.level, S.class
 	local dbase, dmod = UnitDefense("player")
 	S.defense = dbase + dmod
@@ -508,18 +598,18 @@ function M.CalcDefense()
 	S.canParry = M.CANPARRY[class] and true or false
 	S.canBlock = (M.CANBLOCK[class] and S.shield) and true or false
 	local dd, pp, bb = chanceN("GetDodgeChance"), chanceN("GetParryChance"), chanceN("GetBlockChance")
-	if dd then S.dodge, S.dodgeRead = dd, true else S.dodge, S.dodgeRead = R.DodgeFb(class, S.stat[2], S.defBonus) + g.dodge, false end
+	if dd then S.dodge, S.dodgeRead = dd, true else S.dodge, S.dodgeRead = R.DodgeFb(class, S.stat[2], S.defBonus) + g.dodge + tl.dodge, false end
 	if pp then
 		S.parry, S.parryRead = pp, true
 	else
-		S.parry, S.parryRead = (S.canParry and (5 + S.defBonus * 0.04) or 0) + g.parry, false
+		S.parry, S.parryRead = (S.canParry and (5 + S.defBonus * 0.04) or 0) + g.parry + tl.parry, false
 	end
 	if bb then
 		S.block, S.blockRead = bb, true
 	else
-		S.block, S.blockRead = (S.canBlock and (5 + S.defBonus * 0.04) or 0) + g.block, false
+		S.block, S.blockRead = (S.canBlock and (5 + S.defBonus * 0.04) or 0) + g.block + tl.block, false
 	end
-	S.bv = R.BlockValue(S.stat[1], g.bv)
+	S.bv = R.BlockValue(S.stat[1], g.bv, tl.bvmod)
 	for i = 1, 6 do
 		local _, total = UnitResistance("player", i)
 		S.res[i] = total
@@ -613,6 +703,7 @@ row("hit", "msg.charstats.r_hit", function(S) return pct(S.hit) end, nil, "msg.c
 row("crit", "msg.charstats.r_crit", function(S) return pct(S.crit) end, "GetCritChance", "msg.charstats.t_chancefb", "critRead")
 -- melee vs boss niveau 63
 row("miss", "msg.charstats.r_miss", function(S)
+	if S.dual and S.ohit > 0 then return pct(R.DualMiss(S.skill, S.hit)) .. " | " .. pct(R.DualMiss(S.oskill, S.hit + S.ohit)) end
 	if S.dual then return pct(R.DualMiss(S.skill, S.hit)) end
 	return pct(R.MissVsSkill(S.skill, S.hit))
 end, nil, "msg.charstats.t_hitdep", true)
@@ -631,7 +722,7 @@ row("rskill", "msg.charstats.r_skill", function(S) return int(S.rskill) end, "Un
 row("rdmg", "msg.charstats.r_dmg", function(S) return rng(S.rmin, S.rmax) end, "UnitRangedDamage")
 row("rspd", "msg.charstats.r_spd", function(S) return strformat("%.2f", S.rspeed) end, "UnitRangedDamage")
 row("rap", "msg.charstats.r_ap", function(S) return int(S.rap) end, "UnitRangedAttackPower")
-row("rhit", "msg.charstats.r_hit", function(S) return pct(S.hit) end, nil, "msg.charstats.t_hit", true)
+row("rhit", "msg.charstats.r_hit", function(S) return pct(S.rhit) end, nil, "msg.charstats.t_hit", true)
 row("rcrit", "msg.charstats.r_crit", function(S) return pct(S.rcrit) end, "GetRangedCritChance", "msg.charstats.t_chancefb", "rcritRead")
 row("norange", "msg.charstats.r_norange", function(S) return "" end)
 -- sorts et soins
@@ -1078,9 +1169,16 @@ function M.RowEnter()
 	elseif spec.tip then
 		gt:AddLine(L(spec.tip), d[1], d[2], d[3], 1)
 	end
+	-- bonus de talents propres a une ecole ou a un sort
+	local list = M.talx[M.TALROW[key] or ""]
+	if list and getn(list) > 0 then
+		gt:AddLine(L("msg.charstats.t_talx"), c[1], c[2], c[3])
+		for i = 1, getn(list) do gt:AddLine(list[i][1] .. " : +" .. list[i][2] .. "%", d[1], d[2], d[3]) end
+	end
 	gt:Show()
 end
 
+M.TALROW = { shit = "shx", sbhit = "shx", sneed = "shx", scrit = "scx", hcrit = "scx" }
 function M.RowLeave()
 	local gt = getglobal("GameTooltip")
 	if gt then gt:Hide() end
