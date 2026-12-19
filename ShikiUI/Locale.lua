@@ -203,6 +203,8 @@ SUI.locales = {
 		["tip.units.hideblizz"] = "Cache les cadres joueur et cible d'origine. Les reafficher demande un /reload.",
 
 		["opt.perf.hud"] = "Afficher FPS / latence / memoire",
+		["opt.bgopacity"] = "Opacite du fond (%)",
+		["tip.bgopacity"] = "0 = fond et bordure invisibles, seul le contenu reste. 100 = fond normal.",
 		["tip.perf.hud"] = "Petit bandeau deplacable en haut de l'ecran.",
 		["opt.perf.auto"] = "Urgence automatique",
 		["tip.perf.auto"] = "Active le mode urgence quand les FPS restent sous le seuil, et le coupe quand ils remontent.",
@@ -405,6 +407,8 @@ SUI.locales = {
 		["tip.units.hideblizz"] = "Hides the default player and target frames. Showing them again needs a /reload.",
 
 		["opt.perf.hud"] = "Show FPS / latency / memory",
+		["opt.bgopacity"] = "Background opacity (%)",
+		["tip.bgopacity"] = "0 = background and border hidden, only the content stays. 100 = normal background.",
 		["tip.perf.hud"] = "Small movable strip at the top of the screen.",
 		["opt.perf.auto"] = "Automatic emergency",
 		["tip.perf.auto"] = "Turns emergency mode on when FPS stay under the threshold, and off when they recover.",

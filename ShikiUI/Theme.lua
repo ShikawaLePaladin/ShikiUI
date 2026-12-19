@@ -98,8 +98,17 @@ function T.RefreshAccent()
 end
 
 -- ---------------------------------------------------------------- peinture des widgets (a la creation ET au changement de style)
+-- Opacite du fond propre a un cadre (f.suiBgKey = cle d'un reglage 0-100) : a 0 le fond ET la bordure disparaissent, le contenu reste.
+local function bgFactor(f)
+	if not f.suiBgKey then return 1 end
+	local v = SUI.Config.Get(f.suiBgKey)
+	if type(v) ~= "number" then return 1 end
+	return v / 100
+end
+
 local function paintBackdrop(f, bg, border)
 	local e = T.edge
+	local k = bgFactor(f)
 	local ins = e.ins
 	if e.file then
 		f:SetBackdrop({ bgFile = T.panelTex, edgeFile = e.file, tile = true, tileSize = 16, edgeSize = e.size,
@@ -107,8 +116,8 @@ local function paintBackdrop(f, bg, border)
 	else
 		f:SetBackdrop({ bgFile = T.panelTex, tile = true, tileSize = 16, insets = { left = 0, right = 0, top = 0, bottom = 0 } })
 	end
-	f:SetBackdropColor(bg[1], bg[2], bg[3], (bg[4] or 1) * T.alpha)
-	if e.file then f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1) end
+	f:SetBackdropColor(bg[1], bg[2], bg[3], (bg[4] or 1) * T.alpha * k)
+	if e.file then f:SetBackdropBorderColor(border[1], border[2], border[3], (border[4] or 1) * k) end
 end
 
 local function paintText(fs, size, wantOutline)
@@ -198,6 +207,37 @@ function T.Backdrop(f, bg, border)
 		f.suiBd = track(f, "bd", { bg = bg, border = border })
 	end
 	paintBackdrop(f, bg, border)
+end
+
+-- Relie le fond d'un cadre (deja peint par T.Backdrop / T.Panel) a un reglage d'opacite ; T.BgOption fabrique ce reglage.
+T.bgFrames = {}              -- cle de reglage -> { cadres }
+function T.BgOpacity(f, key)
+	f.suiBgKey = key
+	local l = T.bgFrames[key]
+	if not l then
+		l = {}
+		T.bgFrames[key] = l
+	end
+	tinsert(l, f)
+	if f.suiBd then paintBackdrop(f, f.suiBd.bg, f.suiBd.border) end
+end
+
+function T.BgRefresh(key)
+	for k, l in pairs(T.bgFrames) do
+		if key == nil or k == key then
+			for i = 1, getn(l) do
+				local it = l[i].suiBd
+				if it then paintBackdrop(l[i], it.bg, it.border) end
+			end
+		end
+	end
+end
+
+function T.BgOption(key, cat, order, extra)
+	local o = { key = key, type = "number", cat = cat, label = "opt.bgopacity", tip = "tip.bgopacity", min = 0, max = 100, step = 5,
+		default = 100, simple = true, order = order }
+	if extra then for k, v in pairs(extra) do o[k] = v end end
+	return o
 end
 
 function T.Text(parent, size, color, justify, outline)
@@ -838,7 +878,7 @@ function Layout.UpdateLock()
 	local c = T.c.border
 	for _, it in pairs(Layout.items) do
 		local f = it.frame
-		if f.SetBackdropBorderColor and f.suiBd then f:SetBackdropBorderColor(c[1], c[2], c[3], c[4]) end
+		if f.SetBackdropBorderColor and f.suiBd then f:SetBackdropBorderColor(c[1], c[2], c[3], (c[4] or 1) * bgFactor(f)) end
 	end
 end
 
@@ -853,6 +893,7 @@ local function applySoon()
 	end)
 end
 local function onThemeKey(key, value)
+	if key == nil or key == "mode" or T.bgFrames[key] then T.BgRefresh(key ~= "mode" and key or nil) end
 	if key == nil then
 		-- reset de profil : Layouts.lua (charge apres Theme) fait InvalidateLinks + ApplyAll dans le BON ordre,
 		-- ici on ne repeint que le theme (l'ancien double ApplyAll travaillait avec un index de liens perime)

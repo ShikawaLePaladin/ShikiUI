@@ -65,7 +65,9 @@ local SPEC = {
 	{ name = "hptext", cap = "text", type = "choice", def = "default", choices = HPTEXT_CHOICES },
 	{ name = "hpalign", cap = "text", type = "choice", def = "right", choices = { "left", "center", "right" } },
 	{ name = "textsize", cap = "text", type = "number", def = 11, min = 8, max = 18, step = 1 },
-	{ name = "powertext", cap = "power", type = "choice", def = "none", choices = { "none", "value", "percent", "both" } },
+	{ name = "powertext", cap = "power", type = "choice", def = "default", choices = HPTEXT_CHOICES },
+	{ name = "poweralign", cap = "power", type = "choice", def = "center", choices = { "left", "center", "right" } },
+	{ name = "powersize", cap = "power", type = "number", def = 0, min = 0, max = 18, step = 1 },
 	{ name = "portrait", cap = "port", type = "choice", def = "off", choices = { "off", "2d", "3d", "class" } },
 	{ name = "portraitside", cap = "port", type = "choice", def = "left", choices = { "left", "right" } },
 	{ name = "mark", cap = "mark", type = "bool", def = false },
@@ -144,6 +146,7 @@ function U.ReadConfig()
 	cfg.classcolor = C.Get("units.classcolor")
 	cfg.showpower = C.Get("units.showpower")
 	cfg.hptext = C.Get("units.hptext")
+	cfg.powertext = C.Get("units.powertext") or "none"
 	cfg.range = C.Get("units.range")
 	cfg.smooth = C.Get("units.smooth") and not SUI.emergency
 	cfg.incheal = C.Get("units.incheal")
@@ -213,6 +216,11 @@ function U.PowerString(mode, cur, max)
 	local pct = floor(cur / max * 100 + 0.5)
 	if mode == "value" then return abbrev(cur) end
 	if mode == "percent" then return pct .. "%" end
+	if mode == "deficit" then
+		if cur >= max then return "" end
+		return "-" .. abbrev(max - cur)
+	end
+	if mode == "maxvalue" then return abbrev(cur) .. "/" .. abbrev(max) end
 	return abbrev(cur) .. " | " .. pct .. "%"
 end
 
@@ -608,7 +616,9 @@ function U.UpdatePower(f)
 	end
 	f.pw:SetValue(cur / max)
 	f.lpw = cur
-	f.pwText:SetText(U.PowerString(f.cf.powertext, cur, max))
+	local mode = f.cf.powertext
+	if mode == "default" then mode = cfg.powertext end
+	f.pwText:SetText(U.PowerString(mode, cur, max))
 end
 
 -- Cadre du focus dont l'unite n'est pas lisible (hors de portee, hors de la zone) : dernier etat connu, grise.
@@ -1290,7 +1300,9 @@ local function layoutOne(f, w, h, gph)
 	fontSize(f.nameText, ts)
 	fontSize(f.hpText, ts)
 	fontSize(f.statusText, ts)
-	if f.pwText then fontSize(f.pwText, math.max(8, ts - 2)) end
+	local ps = cf.powersize or 0
+	if ps <= 0 then ps = math.max(8, ts - 2) end      -- 0 = suit la taille du texte du cadre
+	if f.pwText then fontSize(f.pwText, ps) end
 	f.nameText:ClearAllPoints()
 	f.hpText:ClearAllPoints()
 	local al = cf.hpalign
@@ -1325,7 +1337,11 @@ local function layoutOne(f, w, h, gph)
 	f.nameText:SetHeight(ts + 1)
 	f.hpText:SetHeight(ts + 1)
 	if f.pwText then
-		f.pwText:SetHeight(math.max(8, ts - 2) + 1)
+		local pa = string.upper(cf.poweralign or "center")
+		f.pwText:SetHeight(ps + 1)
+		f.pwText:ClearAllPoints()
+		f.pwText:SetPoint(pa, f.pw, pa, (pa == "LEFT") and 3 or ((pa == "RIGHT") and -3 or 0), 0)
+		f.pwText:SetJustifyH(pa)
 	end
 	-- portrait, a gauche ou a droite, carre de la hauteur du cadre
 	if f.port then
@@ -1561,6 +1577,7 @@ local OPTS = {
 	{ key = "units.showpower", type = "bool", cat = "units", label = "opt.units.showpower", tip = "tip.units.showpower", default = true, order = 70 },
 	{ key = "units.classcolor", type = "bool", cat = "units", label = "opt.units.classcolor", tip = "tip.units.classcolor", default = true, simple = true, order = 80 },
 	{ key = "units.hptext", type = "choice", cat = "units", label = "opt.units.hptext", tip = "tip.units.hptext", choices = { "none", "value", "percent", "both", "deficit", "maxvalue" }, default = "percent", simple = true, order = 90 },
+	{ key = "units.powertext", type = "choice", cat = "units", label = "opt.units.powertext", tip = "tip.units.powertext", choices = { "none", "value", "percent", "both", "deficit", "maxvalue" }, default = "none", simple = true, order = 95 },
 	{ key = "units.range", type = "bool", cat = "units", label = "opt.units.range", tip = "tip.units.range", default = true, simple = true, order = 100 },
 	{ key = "units.smooth", type = "bool", cat = "units", label = "opt.units.smooth", tip = "tip.units.smooth", default = true, order = 110 },
 	{ key = "units.incheal", type = "bool", cat = "units", label = "opt.units.incheal", tip = "tip.units.incheal", default = true, order = 115 },

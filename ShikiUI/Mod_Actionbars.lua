@@ -1720,6 +1720,7 @@ function M.BuildMicro()
 	if SUI.Migrate and SUI.Migrate.Running and SUI.Migrate.Running("actionbar") then return end
 	local f = CreateFrame("Frame", "ShikiUI_Micro", UIParent)
 	T.Backdrop(f, T.c.bg, T.c.border)
+	T.BgOpacity(f, "actionbars.micro.bgopacity")
 	f:SetFrameStrata("MEDIUM")
 	M.micro = f
 	M.microBtn = {}
@@ -2216,6 +2217,7 @@ local OPTS = {
 	{ key = "actionbars.micro.scale", type = "number", min = 50, max = 200, step = 5, default = 100 },
 	{ key = "actionbars.micro.cols", type = "number", min = 1, max = 8, step = 1, default = 8 },
 	{ key = "actionbars.micro.space", type = "number", min = 0, max = 12, step = 1, default = 1 },
+	{ key = "actionbars.micro.bgopacity", type = "number", min = 0, max = 100, step = 5, default = 100, simple = true },
 	{ key = "actionbars.micro.alpha", type = "number", min = 20, max = 100, step = 5, default = 100 },
 	{ key = "actionbars.xpbar", type = "choice", choices = { "slim", "hide", "blizz" }, default = "slim" },
 	{ key = "actionbars.xpbar.width", type = "number", min = 100, max = 2000, step = 10, default = 600 },

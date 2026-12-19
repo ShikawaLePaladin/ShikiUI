@@ -1254,6 +1254,7 @@ function M.Build()
 	f:SetWidth(wbar)
 	f:SetHeight(M.BARH * M.MAXBARS + 26)
 	T.Backdrop(f, T.c.panel, T.c.border)
+	T.BgOpacity(f, "bossmods.bgopacity")
 	f:SetFrameStrata("LOW")
 	f:EnableMouse(true)
 	f:SetClampedToScreen(true)
@@ -1297,6 +1298,7 @@ function M.Build()
 	mf:SetWidth(260)
 	mf:SetHeight(54)
 	T.Backdrop(mf, T.c.panel, T.c.border)
+	T.BgOpacity(mf, "bossmods.bgopacity")
 	mf:SetFrameStrata("HIGH")
 	mf:EnableMouse(true)
 	mf:SetClampedToScreen(true)
@@ -2506,6 +2508,7 @@ local OPTIONS = {
 	opt("channel", "choice", 20, "self", { choices = { "self", "raid", "party" }, choiceText = chanText }),
 	opt("sound", "bool", 30, true),
 	opt("width", "number", 40, 220, { min = 120, max = 400, step = 10 }),
+	SUI.Theme.BgOption("bossmods.bgopacity", "bossmods", 45),
 	opt("rows", "number", 50, 6, { min = 1, max = 8, step = 1 }),
 	opt("showmsg", "bool", 60, true),
 	opt("icons", "bool", 70, true),

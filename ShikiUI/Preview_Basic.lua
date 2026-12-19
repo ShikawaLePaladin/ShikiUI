@@ -93,6 +93,7 @@ local function setrc(c, k, x, y, w, h)
 	r[1], r[2], r[3], r[4] = x, y, w, h
 end
 
+local PWSTR = { value = "2.4k", percent = "80%", both = "2.4k | 80%", deficit = "-600", maxvalue = "2.4k/3.0k" }
 local function hpStr(mode, hp, mx)
 	if mode == "none" then return "" end
 	local pct = floor(hp / mx * 100 + 0.5) .. "%"
@@ -197,6 +198,9 @@ local function unitResolve(c, u, g)
 	o.al = C.Get(unitCk(cn, "hpalign")) or "right"
 	o.ts = num(unitCk(cn, "textsize"), 11)
 	o.ptm = caps.power and (C.Get(unitCk(cn, "powertext")) or "none") or "none"
+	if o.ptm == "default" then o.ptm = C.Get("units.powertext") or "none" end
+	o.pal = C.Get(unitCk(cn, "poweralign")) or "center"
+	o.psz = num(unitCk(cn, "powersize"), 0)
 	o.port = caps.port and (C.Get(unitCk(cn, "portrait")) or "off") or "off"
 	o.side = C.Get(unitCk(cn, "portraitside")) or "left"
 	o.mark = (caps.mark and flag(unitCk(cn, "mark"), false)) and true or false
@@ -348,9 +352,10 @@ local function paintUnit(c, u, s)
 	end
 	-- texte de ressource, centre sur la barre de ressource
 	if pw > 0 and o.ptm ~= "none" then
-		local pf = math.max(7, (o.ts - 2) * s)
-		putText(c.pwt, c, 1, h - 1 - pw + (pw - pf) / 2, pf, (o.ptm == "percent") and "80%" or ((o.ptm == "both") and "2.4k | 80%" or "2.4k"))
+		local pf = math.max(7, ((o.psz > 0) and o.psz or (o.ts - 2)) * s)
+		putText(c.pwt, c, 1, h - 1 - pw + (pw - pf) / 2, pf, PWSTR[o.ptm] or "")
 		c.pwt:SetWidth(w - 2)
+		c.pwt:SetJustifyH(string.upper(o.pal))
 		c.pwt:Show()
 		setrc(c, "pwt", 1, h - 1 - pw, w - 2, pw)
 	else
@@ -581,6 +586,7 @@ local function unitsClick(zone)
 		return ownNum(cn, "powerheight", "units.powerheight")
 	elseif base == "pwt" then
 		key = unitCk(cn, "powertext")
+		if C.Get(key) == "default" then key = "units.powertext" end
 	elseif base == "port" then
 		key = unitCk(cn, "portrait")
 	elseif base == "mark" then
@@ -656,7 +662,10 @@ local function unitsPanel(zone)
 	elseif base == "power" or base == "pwt" then
 		add("units.showpower")
 		add(ownNum(cn, "powerheight", "units.powerheight"))
+		add("units.powertext")
 		add(ownKey(cn, "powertext"))
+		add(ownKey(cn, "poweralign"))
+		add(ownKey(cn, "powersize"))
 	elseif base == "port" then
 		add(ownKey(cn, "portrait"))
 		add(ownKey(cn, "portraitside"))
@@ -2319,7 +2328,7 @@ local function stripBuild(parent, zones)
 	local root = CreateFrame("Frame", nil, parent)
 	local st = { cells = {} }
 	root.st = st
-	for i = 1, 5 do
+	for i = 1, 6 do
 		local c = CreateFrame("Frame", nil, root)
 		c:SetFrameLevel(P.Lv(1))
 		c.edge, c.bg, c.icon = box(c, "BACKGROUND"), box(c, "BACKGROUND"), box(c, "ARTWORK")
@@ -2458,7 +2467,7 @@ local TKK = { icon1 = "tanktools.size", gap = "tanktools.spacing", timer = "tank
 P.Register("tanktools", { watch = { "tanktools." }, build = tankBuild, update = tankUpdate, click = function(zone) return TKK[zone] end })
 
 -- ---- totems
-local OZ = { "on", "gap", "warnz", "bgz", "tcol", "allz", "sizez", "dirz" }
+local OZ = { "on", "gap", "warnz", "bgz", "tcol", "allz", "recz", "sizez", "dirz" }
 
 local function totemBuild(parent, w, h)
 	return stripBuild(parent, OZ)
@@ -2469,8 +2478,8 @@ local function totemUpdate(root, w, h, key, value)
 	local size, spc = num("totems.size", 34), num("totems.spacing", 3)
 	local vert, timer = flag("totems.vertical", false), flag("totems.timer", true)
 	local alpha = num("totems.alpha", 1)
-	local all = flag("totems.allbutton", true)
-	local s = stripScale(w, size, spc, 5, vert)
+	local all, rec = flag("totems.allbutton", true), flag("totems.recallbutton", true)
+	local s = stripScale(w, size, spc, 6, vert)
 	local cs, csp = floor(size * s + 0.5), floor(spc * s + 0.5)
 	local tTok = stripColor(C.Get("totems.color") or "style", T.c.text)
 	local onEdge = stripColor(C.Get("totems.coloron") or "style", nil)
@@ -2486,6 +2495,7 @@ local function totemUpdate(root, w, h, key, value)
 		{ fill = "dim", al = 0.6 },
 		{ fill = "bad", tm = "3:20", tmTok = tTok },
 		{ fill = "border", al = all and 1 or 0.3 },
+		{ fill = "dim", al = rec and 1 or 0.2, tm = rec and "<" or nil, tmTok = T.c.text },
 	}
 	local o = { s = cs, sp = csp, vert = vert, back = C.Get("totems.bg") or "style", alpha = alpha, timer = timer, cells = cells }
 	local W, H = stripPaint(root, o)
@@ -2502,13 +2512,14 @@ local function totemUpdate(root, w, h, key, value)
 	zp(st, root, "bgz", cx(3), cy(3), cs, cs)
 	zp(st, root, "tcol", cx(4), cy(4), cs, cs)
 	zp(st, root, "allz", cx(5), cy(5), cs, cs)
+	zp(st, root, "recz", cx(6), cy(6), cs, cs)
 	zp(st, root, "sizez", 4, 4 + H + 1, W, 6)
 	zp(st, root, "dirz", 4 + W + 1, 4, 6, H)
 	hintAt(st, root, H + 14, w, "mod.preview.totems.hint")
 end
 
 local TOK = { on = "totems.coloron", gap = "totems.spacing", warnz = "totems.colorwarn", bgz = "totems.bg", tcol = "totems.color",
-	allz = "totems.allbutton", sizez = "totems.size", dirz = "totems.vertical" }
+	allz = "totems.allbutton", recz = "totems.recallbutton", sizez = "totems.size", dirz = "totems.vertical" }
 P.Register("totems", { watch = { "totems." }, build = totemBuild, update = totemUpdate, click = function(zone) return TOK[zone] end })
 
 -- ================================================================ minimap

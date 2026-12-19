@@ -1973,7 +1973,39 @@ end
 
 -- ---------------------------------------------------------------- panneau de position precise
 local function numOf(edit)
-	return tonumber(edit:GetText() or "")
+	local s = string.gsub(edit:GetText() or "", ",", ".")      -- virgule decimale acceptee ("1,2")
+	return tonumber(s)
+end
+
+-- Ecrit v dans une case du panneau, sauf celle ou l'on est en train de taper (p.typing).
+local function putField(p, e, v)
+	if p.typing ~= e then e:SetText(v) end
+end
+
+-- Case du panneau qui agit PENDANT la frappe : fn(true) a chaque changement, fn() a la validation.
+local function liveField(p, e, fn)
+	e:SetScript("OnEditFocusGained", function() p.typing = e end)
+	e:SetScript("OnTextChanged", function()
+		if p.typing == e then fn(true) end
+	end)
+	e:SetScript("OnEnterPressed", function()
+		p.typing = nil
+		fn()
+		e:ClearFocus()
+	end)
+	e:SetScript("OnEditFocusLost", function()
+		if p.typing == e then p.typing = nil end
+		if M.sel then M.FillPanel(M.sel) end
+	end)
+end
+
+-- Quitte la case en cours de frappe (autre cadre choisi, panneau ferme).
+local function stopTyping()
+	local p = M.panel
+	local e = p and p.typing
+	if not e then return end
+	p.typing = nil
+	e:ClearFocus()
 end
 
 function M.FillPanel(rec)
@@ -1982,9 +2014,9 @@ function M.FillPanel(rec)
 	p.title:SetText(M.Label(rec.id))
 	if p.collapsed then return end
 	local px, py = M.Offsets(rec)
-	p.edX:SetText(tostring(px))
-	p.edY:SetText(tostring(py))
-	p.edS:SetText(string.format("%.2f", M.ScaleOf(rec)))
+	putField(p, p.edX, tostring(px))
+	putField(p, p.edY, tostring(py))
+	putField(p, p.edS, string.format("%.2f", M.ScaleOf(rec)))
 	if rec.scaleOk then
 		p.edS:Show()
 		p.lbS:Show()
@@ -2027,11 +2059,15 @@ function M.FillPanel(rec)
 	T.SetSelected(p.mW, M.alignMode == "w")
 end
 
-local function panelApplyXY()
+local function panelApplyXY(live)
 	local rec = M.sel
 	local p = M.panel
 	if not rec or not p then return end
 	local px, py = numOf(p.edX), numOf(p.edY)
+	if live then       -- pendant la frappe : rien tant que la valeur est incomplete ou inchangee
+		local ox, oy = M.Offsets(rec)
+		if not px or not py or (px == ox and py == oy) then return end
+	end
 	if px and py then
 		local nl, nb = M.FromOffsets(rec, px, py)
 		M.Commit(rec, nl, nb)
@@ -2039,11 +2075,12 @@ local function panelApplyXY()
 	M.FillPanel(rec)
 end
 
-local function panelApplyScale()
+local function panelApplyScale(live)
 	local rec = M.sel
 	local p = M.panel
 	if not rec or not p or not rec.scaleOk then return end
 	local s = numOf(p.edS)
+	if live and (not s or s < 0.5 or s > 2 or abs(s - M.ScaleOf(rec)) < 0.005) then return end
 	if s then
 		if s < 0.5 then s = 0.5 end
 		if s > 2 then s = 2 end
@@ -2122,15 +2159,15 @@ function M.BuildPanel()
 	lab(L("mod.mover.p.x"), 12, -43, 14)
 	p.edX = T.Edit(p, 62, 20)
 	p.edX:SetPoint("TOPLEFT", p, "TOPLEFT", 28, -38)
-	p.edX:SetScript("OnEnterPressed", function() panelApplyXY() this:ClearFocus() end)
+	liveField(p, p.edX, panelApplyXY)
 	lab(L("mod.mover.p.y"), 100, -43, 14)
 	p.edY = T.Edit(p, 62, 20)
 	p.edY:SetPoint("TOPLEFT", p, "TOPLEFT", 116, -38)
-	p.edY:SetScript("OnEnterPressed", function() panelApplyXY() this:ClearFocus() end)
+	liveField(p, p.edY, panelApplyXY)
 	p.lbS = lab(L("mod.mover.p.scale"), 186, -43, 40)
 	p.edS = T.Edit(p, 50, 20)
 	p.edS:SetPoint("TOPLEFT", p, "TOPLEFT", 238, -38)
-	p.edS:SetScript("OnEnterPressed", function() panelApplyScale() this:ClearFocus() end)
+	liveField(p, p.edS, panelApplyScale)
 	p.bCenter = T.Button(p, L("mod.mover.p.center"), 136, 22, function() if M.sel then M.CenterH(M.sel) M.FillPanel(M.sel) end end)
 	p.bCenter:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -68)
 	p.bMirror = T.Button(p, L("mod.mover.p.mirror"), 136, 22, mirrorClick)
@@ -2333,6 +2370,7 @@ function M.ToggleList()
 end
 
 function M.ClosePanel()
+	stopTyping()
 	if M.panel then M.panel:Hide() end
 	M.sel = nil
 	M.alignSel = nil
@@ -2340,6 +2378,7 @@ function M.ClosePanel()
 end
 
 function M.Select(rec, quiet)
+	stopTyping()
 	local old = M.sel
 	M.sel = rec
 	if M.raised and M.raised ~= rec then
@@ -2705,8 +2744,21 @@ local function onLocked(key, value)
 end
 C.Watch("ui.locked", onLocked)
 
+-- Un reglage a change pendant le mode deplacement (largeur, taille des boutons...) : les poignees prennent la nouvelle taille du cadre.
+-- Un peu apres, une seule fois par rafale : les modules doivent d'abord avoir redimensionne leurs cadres.
+local function syncLater()
+	M.syncWait = false
+	if not M.active or M.drag or M.rz then return end
+	M.Sync()
+	if M.sel and M.panel and M.panel:IsShown() then M.FillPanel(M.sel) end
+end
+
 local function onCfg(key, value)
 	if not M.active then return end
+	if not M.syncWait then
+		M.syncWait = true
+		SUI.After(0.05, syncLater, "mover.sync")
+	end
 	if key == "mover.grid" or key == "mover.gridsize" then M.GridShow() end
 	if key == nil or key == "pos" or key == "mode" or key == "layout" or key == "layout.links" or string.sub(key, 1, 6) == "mover." then M.Sync() end
 end
