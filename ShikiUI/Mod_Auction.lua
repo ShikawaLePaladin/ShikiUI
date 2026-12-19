@@ -220,8 +220,9 @@ end
 -- ---------------------------------------------------------------- listes (recherches recentes, favoris)
 local function listRead(key, dst, cap)
 	for i = getn(dst), 1, -1 do dst[i] = nil end
+	table.setn(dst, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for item in string.gfind(C.Get(key) or "", "[^;]+") do
-		if getn(dst) < cap then dst[getn(dst) + 1] = item end
+		if getn(dst) < cap then table.insert(dst, item) end
 	end
 end
 
@@ -250,7 +251,7 @@ function M.AddRecent(name)
 	local at = listFind(M.recent, name)
 	if at then table.remove(M.recent, at) end
 	table.insert(M.recent, 1, name)
-	for i = getn(M.recent), 13, -1 do M.recent[i] = nil end
+	while getn(M.recent) > 12 do table.remove(M.recent) end
 	listWrite("auction.recent", M.recent)
 end
 
@@ -278,6 +279,7 @@ end
 
 function M.ClearLists()
 	for i = getn(M.recent), 1, -1 do M.recent[i] = nil end
+	table.setn(M.recent, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	listWrite("auction.recent", M.recent)
 	M.dirty = true
 end
@@ -478,6 +480,7 @@ end
 function M.HistRead()
 	for k, _ in pairs(M.hist) do M.hist[k] = nil end
 	for i = getn(M.horder), 1, -1 do M.horder[i] = nil end
+	table.setn(M.horder, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for rec in string.gfind(C.Get("auction.hist") or "", "[^~]+") do
 		local _, _, id, name, days = sfind(rec, "^(%d+)%^([^%^]*)%^(.*)$")
 		id = tonumber(id)
@@ -488,7 +491,7 @@ function M.HistRead()
 				h.d[h.n], h.mn[h.n], h.md[h.n], h.no[h.n] = tonumber(d), tonumber(mn), tonumber(md), tonumber(no)
 			end
 			M.hist[id] = h
-			M.horder[getn(M.horder) + 1] = id
+			table.insert(M.horder, id)
 		end
 	end
 end
@@ -523,7 +526,7 @@ function M.HistRecord(id, name, mn, md, no)
 			if M.horder[i] == id then table.remove(M.horder, i) break end
 		end
 	end
-	M.horder[getn(M.horder) + 1] = id
+	table.insert(M.horder, id)
 	h.name = string.gsub(name or "", "[%^~]", " ")
 	if h.n > 0 and h.d[h.n] == day then
 		h.mn[h.n], h.md[h.n], h.no[h.n] = mn, md, no or 0
@@ -560,6 +563,7 @@ end
 function M.HistClear()
 	for k, _ in pairs(M.hist) do M.hist[k] = nil end
 	for i = getn(M.horder), 1, -1 do M.horder[i] = nil end
+	table.setn(M.horder, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	M.HistWrite()
 	M.an.ntr = 0
 	M.dirty = true

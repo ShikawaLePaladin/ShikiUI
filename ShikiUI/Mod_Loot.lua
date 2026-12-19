@@ -511,6 +511,7 @@ function M.BuildPatterns()
 	M.rollPat = M.MakePattern(getglobal("RANDOM_ROLL_RESULT"))
 	local list = M.lootPats
 	for i = getn(list), 1, -1 do list[i] = nil end
+	table.setn(list, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	local self1 = getglobal("LOOT_ITEM_SELF")
 	local other = getglobal("LOOT_ITEM")
 	if type(self1) == "string" then tinsert(list, { M.MakePattern(self1, true), true }) end
@@ -1194,6 +1195,7 @@ end
 function M.BuildRollPatterns()
 	local list = M.rpats
 	for i = getn(list), 1, -1 do list[i] = nil end
+	table.setn(list, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	-- ORDRE : les messages a la 2e personne et "tout le monde a passe" avant les motifs generiques ("(.+) passed on", "(.+) won")
 	-- chaines du client (toute langue) : arguments = joueur, objet ; ou valeur, objet, joueur
 	addFmt(getglobal("LOOT_ROLL_NEED_SELF"), "sel", "need", nil, 1, nil, true)

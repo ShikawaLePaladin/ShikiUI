@@ -376,6 +376,7 @@ end
 function M.BuildPatterns()
 	local list = M.lootPats
 	for i = getn(list), 1, -1 do list[i] = nil end
+	table.setn(list, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	local self1 = getglobal("LOOT_ITEM_SELF")
 	if type(self1) == "string" then
 		local p = sgsub(self1, "([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
@@ -501,6 +502,7 @@ function M.ReadLocks()
 			e.n, e.id, e.at = name, id, now + secs
 		end
 	end
+	if getn(rec.lock) < out then table.setn(rec.lock, out) end      -- verrous ajoutes par index apres un tremove
 	for i = getn(rec.lock), out + 1, -1 do tremove(rec.lock, i) end
 	rec.lockAt = now
 	M.dirty = true
@@ -533,9 +535,8 @@ function M.CheckZone(silent)
 		return
 	end
 	if inside and not M.inInst then
-		local n = getn(rec.ent) + 1
-		rec.ent[n] = time()
-		rec.entz[n] = GetRealZoneText() or "?"
+		tinsert(rec.ent, time())
+		tinsert(rec.entz, GetRealZoneText() or "?")
 		M.dirty = true
 		M.SoonRequest()
 	elseif M.inInst and not inside then
@@ -740,6 +741,7 @@ function M.Names()
 		M.names = list
 	end
 	for i = getn(list), 1, -1 do list[i] = nil end
+	table.setn(list, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for k, r in pairs(M.Data()) do
 		if type(r) == "table" then tinsert(list, k) end
 	end

@@ -176,6 +176,7 @@ function M.Reindex()
 	for k in pairs(M.byName) do M.byName[k] = nil end
 	for k in pairs(M.byTex) do M.byTex[k] = nil end
 	for i = getn(M.entries), 1, -1 do M.entries[i] = nil end
+	table.setn(M.entries, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	M.hasBuffFx = false
 	local function add(key, def, custom)
 		if M.off[key] then return end

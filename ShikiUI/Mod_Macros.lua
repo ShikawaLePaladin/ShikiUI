@@ -137,6 +137,7 @@ function M.Scan()
 	M.gen = M.gen + 1
 	local list = M.spellList
 	for i = getn(list), 1, -1 do list[i] = nil end
+	table.setn(list, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for i = 1, 1000 do
 		local name, rank = gn(i, bk)
 		if not name then break end
@@ -1415,6 +1416,7 @@ end
 -- Sorts du grimoire cites par la macro (sans doublon, 6 au plus). out : tableau reutilise ; renvoie le nombre.
 function M.SpellsIn(body, out)
 	for i = getn(out), 1, -1 do out[i] = nil end
+	table.setn(out, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	local lines = split(body or "", "\n")
 	local function add(name)
 		local b = M.Lookup(name)
@@ -1596,6 +1598,7 @@ M.sug = {}
 function M.Suggest(text)
 	local out = M.sug
 	for i = getn(out), 1, -1 do out[i] = nil end
+	table.setn(out, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	local ctx, frag, cn = M.Context(text)
 	if not ctx then return out end
 	local low = slower(frag)
@@ -1926,6 +1929,7 @@ function M.UIRefreshList()
 	if not U.frame then return end
 	local items = U.items
 	for i = getn(items), 1, -1 do items[i] = nil end
+	table.setn(items, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for idx = 1, M.MAXACC + M.MAXCHAR do
 		local name = GetMacroInfo(idx)
 		if name then tinsert(items, idx) end

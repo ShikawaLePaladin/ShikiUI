@@ -2434,6 +2434,7 @@ function M.PinRefresh()
 	local firstHere = nil
 	local spread = M.spreadList
 	for i = getn(spread), 1, -1 do spread[i] = nil end
+	table.setn(spread, 0)      -- Lua 5.0 : t[i] = nil ne change pas la longueur
 	for s = 1, getn(srcs) do
 		local rec = srcs[s]
 		local here = M.PinHere(rec, c, z)
