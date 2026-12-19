@@ -18,7 +18,7 @@ local K = {}
 SUI.TooltipCompare = K
 
 local getn, tinsert = table.getn, table.insert
-local strfind, strlower, strsub = string.find, string.lower, string.sub
+local strfind, strsub = string.find, string.sub
 local floor = math.floor
 
 -- ordre d'affichage des statistiques
@@ -61,7 +61,7 @@ function K.Parse(lines)
 	for i = 1, getn(lines) do
 		local raw = lines[i]
 		if type(raw) == "string" and raw ~= "" then
-			local s = strlower(raw)
+			local s = SUI.Api.Fold(raw)      -- minuscules, sans accents ni espace insecable, "Armure : 120" -> "armure:120"
 			local _, _, v, name = strfind(s, "^%+(%d+) (.+)$")
 			local done = false
 			if v then
@@ -76,6 +76,7 @@ function K.Parse(lines)
 			end
 			if not done then
 				local _, _, a = strfind(s, "^(%d+) arm")
+				if not a then _, _, a = strfind(s, "^armure:(%d+)") end
 				if a then
 					st.armor = tonumber(a)
 					done = true
@@ -88,18 +89,21 @@ function K.Parse(lines)
 					done = true
 				end
 			end
-			if not done and (strfind(s, "^equip") or strfind(s, "^\195\169quip") or strfind(s, "^\195\137quip")) and strfind(s, ":", 1, true) then
+			if not done and strfind(s, "^equip") and strfind(s, ":", 1, true) then
 				-- ligne "Equip :" / "Equipe :" : on cherche le mot-cle puis le nombre
-				local _, _, pct = strfind(s, "([%d%.,]+)%%")
+				local _, _, pct = strfind(s, "([%d%.,]+) ?%%")
 				local _, _, n1 = strfind(s, "(%d+)")
 				local spell = strfind(s, "spell", 1, true) or strfind(s, "sort", 1, true)
+				local both = spell and (strfind(s, "spells and attacks", 1, true) or strfind(s, "sorts et les attaques", 1, true))
 				if pct and (strfind(s, "critical", 1, true) or strfind(s, "critique", 1, true)) then
 					st[spell and "scrit" or "crit"] = (st[spell and "scrit" or "crit"] or 0) + num(pct)
+					if both then st.crit = (st.crit or 0) + num(pct) end
 				elseif pct and (strfind(s, "to hit", 1, true) or strfind(s, "toucher", 1, true)) then
 					st[spell and "shit" or "hit"] = (st[spell and "shit" or "hit"] or 0) + num(pct)
+					if both then st.hit = (st.hit or 0) + num(pct) end
 				elseif pct and (strfind(s, "dodge", 1, true) or strfind(s, "esquiv", 1, true)) then
 					st.dodge = (st.dodge or 0) + num(pct)
-				elseif pct and (strfind(s, "parry", 1, true) or strfind(s, "parade", 1, true)) then
+				elseif pct and (strfind(s, "parry", 1, true) or strfind(s, "parade", 1, true) or strfind(s, "parer", 1, true)) then
 					st.parry = (st.parry or 0) + num(pct)
 				elseif pct and (strfind(s, "block", 1, true) or strfind(s, "bloqu", 1, true)) then
 					st.block = (st.block or 0) + num(pct)
@@ -107,7 +111,7 @@ function K.Parse(lines)
 					st.mp5 = (st.mp5 or 0) + tonumber(n1)
 				elseif n1 and (strfind(s, "attack power", 1, true) or strfind(s, "puissance d", 1, true))
 					and not strfind(s, "ranged", 1, true) and not strfind(s, "distance", 1, true)
-					and not strfind(s, "fighting", 1, true) and not strfind(s, "contre", 1, true) then
+					and not strfind(s, "fighting", 1, true) and not strfind(s, "contre", 1, true) and not strfind(s, "combattez", 1, true) then
 					st.ap = (st.ap or 0) + tonumber(n1)
 				elseif n1 and not hasAny(s, SCHOOLS) and (strfind(s, "healing", 1, true) or strfind(s, "soins", 1, true)) then
 					st.heal = (st.heal or 0) + tonumber(n1)

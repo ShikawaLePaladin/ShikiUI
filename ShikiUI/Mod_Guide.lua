@@ -141,19 +141,22 @@ function M.Scan()
 end
 
 -- ---------------------------------------------------------------- zone et position du joueur
+-- Le nom comparable est celui des epingles du Codex (suffixe "(anglais)" du client francais, accents, apostrophes) : la zone
+-- courante s'appelle "Marche de l'Ouest (Westfall)" sur un client francais, que les donnees n'ecrivent pas.
 function M.ZoneId()
-	local P = SUI.Codex and SUI.Codex.P
+	local Cx = SUI.Codex
+	local P = Cx and Cx.P
 	local qd = P and P.Q()
 	local gz = glob("GetRealZoneText")
-	if not qd or not gz then return nil end
-	local name = slower(tostring(gz() or ""))
+	if not qd or not gz or not Cx.ZoneKey then return nil end
+	local name = Cx.ZoneKey(gz())
 	if name == "" then return nil end
 	for id, en in pairs(qd.en.z) do
-		if slower(en) == name then return id end
+		if Cx.ZoneKey(en) == name then return id end
 	end
 	if type(qd.fr.z) == "table" then
 		for id, fr in pairs(qd.fr.z) do
-			if slower(fr) == name then return id end
+			if Cx.ZoneKey(fr) == name then return id end
 		end
 	end
 	return nil

@@ -59,6 +59,18 @@ M.TAUNTS = { ["Taunt"] = 3, ["Growl"] = 3, ["Mocking Blow"] = 6, ["Hand of Recko
 	["Provocation"] = 3, ["Grondement"] = 3, ["Coup moqueur"] = 6, ["Cri d'affrontement"] = 6, ["Rugissement d'affrontement"] = 6, ["Cri de defi"] = 6, ["Rugissement de defi"] = 6,
 	["Challenging Shout"] = 6, ["Challenging Roar"] = 6 }
 M.TAUNT_AOE = { ["Challenging Shout"] = true, ["Challenging Roar"] = true }
+do
+	-- noms reels du client francais
+	local names = {}
+	for en in pairs(M.TAUNTS) do
+		if SUI.Api.SPELLFR[en] then table.insert(names, en) end
+	end
+	for i = 1, table.getn(names) do
+		local fr = SUI.Api.SPELLFR[names[i]]
+		M.TAUNTS[fr] = M.TAUNTS[names[i]]
+		M.TAUNT_AOE[fr] = M.TAUNT_AOE[names[i]]
+	end
+end
 M.TAUNT_PROV = 1.5    -- secondes pendant lesquelles la ligne provisoire du joueur complete les paquets qui n'ont pas encore la provocation
 M.TAUNT_STEP = 0.4    -- secondes entre deux demandes rapprochees apres une provocation
 M.GCD = 1.5           -- un temps de recharge plus court est le delai global, pas celui du sort
@@ -951,9 +963,11 @@ function M.Estimate(now)
 		end
 		return
 	end
-	if not M.estDirty and M.estimated and M.estName == name then return end
+	-- Detenteur REEL de l'aggro : la cible de ma cible (et non le plus haut de l'estimation)
+	local tt = UnitName("targettarget")
+	if not M.estDirty and M.estimated and M.estName == name and M.estHold == tt then return end
 	M.estDirty = false
-	M.estName = name
+	M.estName, M.estHold = name, tt
 	local n, top = 0, 0
 	for p, v in pairs(t) do
 		if n < M.MAXREC then
@@ -963,10 +977,13 @@ function M.Estimate(now)
 			if v > top then top = v end
 		end
 	end
+	-- 100 % = menace du detenteur, comme dans les paquets du serveur : on peut donc etre a 105 % et etre averti avant de prendre le monstre
+	local held = tt and t[tt]
+	if held and held > 0 then top = held else tt = nil end
 	for i = 1, n do
 		local r = M.rec[i]
-		r.pct = top > 0 and r.v * 100 / top or 0
-		r.tank = (r.v == top)
+		r.pct = top > 0 and mmin(r.v * 100 / top, 999) or 0
+		if tt then r.tank = (r.name == tt) else r.tank = (r.v == top) end
 		M.Rate(r, now)
 	end
 	M.nrec = n

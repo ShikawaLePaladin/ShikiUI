@@ -164,6 +164,8 @@ function M.ReadConfig()
 	cfg.autopage = C.Get("actionbars.autopage")
 	cfg.hideblizz = C.Get("actionbars.hideblizz")
 	cfg.xpbar = C.Get("actionbars.xpbar")
+	cfg.xpwidth = C.Get("actionbars.xpbar.width")
+	cfg.xpheight = C.Get("actionbars.xpbar.height")
 	cfg.keydown = C.Get("actionbars.keydown")
 	cfg.presshl = C.Get("actionbars.presshl")
 	cfg.lockmod = C.Get("actionbars.lockmod")
@@ -654,6 +656,8 @@ function M.BuildStanceIndex()
 			local req = makeReq(e.need)
 			for j = 1, getn(e) do
 				idx[normSpell(e[j])] = req
+				local fr = SUI.Api.SPELLFR[e[j]]          -- nom releve dans le client francais
+				if fr then idx[normSpell(fr)] = req end
 				M.stnN = M.stnN + 1
 			end
 		end
@@ -1539,27 +1543,68 @@ local XPTEX = { "MainMenuXPBarTexture0", "MainMenuXPBarTexture1", "MainMenuXPBar
 	"MainMenuBarMaxLevelBar", "ReputationWatchBarTexture0", "ReputationWatchBarTexture1", "ReputationWatchBarTexture2",
 	"ReputationWatchBarTexture3", "ReputationXPBarTexture0", "ReputationXPBarTexture1", "ReputationXPBarTexture2",
 	"ReputationXPBarTexture3" }
--- Ancrage des barres XP / reputation : via le moteur de mise en page ("bars.xp" / "bars.rep") pour qu'elles
--- soient DEPLACABLES comme le reste (Mover, presets), et non plus collee en dur. Pleine largeur conservee :
--- le second ancre (BOTTOMRIGHT) est repose apres chaque placement (hook apply du Mover). Les appels repetes
--- (reglages a chaud) re-appliquent la position enregistree sans reenregistrer.
-local function pin(f, key, x, y, h)
+-- Ancrage des barres XP / reputation : via le moteur de mise en page ("bars.xp" / "bars.rep"), donc deplacables (Mover, presets).
+-- UN SEUL point d'ancrage et une taille fixe (actionbars.xpbar.width / .height) : l'ancienne version tendait la barre jusqu'au bord droit
+-- de l'ecran, sa longueur changeait donc a chaque deplacement et debordait a l'infini.
+local function pin(f, key, y)
 	f:SetParent(UIParent)
-	f:SetHeight(h)
 	if SUI.Mover and SUI.Mover.Register and SUI.Layout then
-		local function wide()
-			f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
-		end
 		if not (SUI.Layout.items and SUI.Layout.items[key]) then
-			SUI.Mover.Register(key, f, { point = "BOTTOMLEFT", x = 0, y = y, apply = wide })
+			SUI.Mover.Register(key, f, { point = "BOTTOM", x = 0, y = y, minh = 14 })
 		end
-		SUI.Layout.Apply(key)
-		wide()
 	else
 		f:ClearAllPoints()
-		f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
-		f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -x, y)
+		f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, y)
 	end
+end
+
+-- Taille des deux barres (au plus la largeur de l'ecran), puis placement. Appele a chaque changement de reglage et par le jeu (ci-dessous).
+function M.SizeXpBars()
+	if cfg.xpbar ~= "slim" or not M.xpSlim then return end
+	local w, h = cfg.xpwidth or 600, cfg.xpheight or 8
+	local sw = UIParent:GetWidth() or 0
+	if sw > 100 and w > sw then w = sw end
+	local items = SUI.Layout and SUI.Layout.items
+	local xp, rep = getglobal("MainMenuExpBar"), getglobal("ReputationWatchBar")
+	if xp then
+		xp:SetWidth(w)
+		xp:SetHeight(h)
+		if items and items["bars.xp"] then SUI.Layout.Apply("bars.xp") end
+		-- repere de repos du jeu : sa place depend de la largeur de la barre, on lui fait refaire son calcul
+		local tick = getglobal("ExhaustionTick")
+		local fn = tick and tick.GetScript and tick:GetScript("OnEvent")
+		if fn then
+			local oldThis, oldEvent = this, event
+			this, event = tick, "PLAYER_XP_UPDATE"
+			pcall(fn)
+			this, event = oldThis, oldEvent
+		end
+	end
+	if rep then
+		rep:SetWidth(w)
+		rep:SetHeight(h)
+		local sb = getglobal("ReputationWatchStatusBar")      -- la barre de couleur a sa propre taille (1024) : elle suit le cadre
+		if sb then
+			sb:ClearAllPoints()
+			sb:SetAllPoints(rep)
+		end
+		if items and items["bars.rep"] then
+			items["bars.rep"].y = h                           -- place par defaut : juste au-dessus de l'experience
+			SUI.Layout.Apply("bars.rep")
+		end
+	end
+end
+
+-- Le jeu raccroche la barre de reputation a sa barre d'origine a chaque mise a jour : on la remet a sa place juste apres.
+local function hookRep()
+	local orig = getglobal("ReputationWatchBar_Update")
+	if M.repHooked or type(orig) ~= "function" then return end
+	M.repHooked = true
+	setglobal("ReputationWatchBar_Update", function(a1)
+		orig(a1)
+		local ok, err = pcall(M.SizeXpBars)
+		if not ok then SUI.Report("actionbars rep", err) end
+	end)
 end
 
 -- toutes les textures decoratives d'une barre (le jeu les raffiche a chaque mise a jour) ; la texture de remplissage reste
@@ -1599,7 +1644,7 @@ end
 function M.StyleXpBars()
 	local mode = cfg.xpbar
 	if mode == "blizz" or not mode then return end
-	if M.xpDone == mode then return end
+	if M.xpDone == mode then M.SizeXpBars() return end
 	if SUI.Migrate and SUI.Migrate.Running and SUI.Migrate.Running("actionbar") then return end
 	local before = M.xpDone
 	M.xpDone = mode
@@ -1623,7 +1668,7 @@ function M.StyleXpBars()
 			if type(gw) == "function" then watched = gw() ~= nil end
 			pcall(unhideBar, rep, not watched)
 		end
-		if M.xpSlim then return end
+		if M.xpSlim then M.SizeXpBars() return end
 	end
 	M.xpSlim = true
 	for i = 1, getn(XPTEX) do
@@ -1634,8 +1679,10 @@ function M.StyleXpBars()
 	if rep then pcall(stripArt, rep) pcall(track, rep) end
 	-- Barre d'experience TOUJOURS visible en mode "fine" (meme au niveau maximum : elle est vide mais presente,
 	-- l'utilisateur qui ne la veut pas choisit "Masquee"). La reputation suivie reste juste au-dessus.
-	if xp then pcall(pin, xp, "bars.xp", 0, 0, 5) end
-	if rep then pcall(pin, rep, "bars.rep", 0, 5, 5) end
+	if xp then pcall(pin, xp, "bars.xp", 0) end
+	if rep then pcall(pin, rep, "bars.rep", cfg.xpheight or 8) end
+	hookRep()
+	M.SizeXpBars()
 end
 
 function M.HideBlizzard()
@@ -2171,6 +2218,8 @@ local OPTS = {
 	{ key = "actionbars.micro.space", type = "number", min = 0, max = 12, step = 1, default = 1 },
 	{ key = "actionbars.micro.alpha", type = "number", min = 20, max = 100, step = 5, default = 100 },
 	{ key = "actionbars.xpbar", type = "choice", choices = { "slim", "hide", "blizz" }, default = "slim" },
+	{ key = "actionbars.xpbar.width", type = "number", min = 100, max = 2000, step = 10, default = 600 },
+	{ key = "actionbars.xpbar.height", type = "number", min = 4, max = 30, step = 1, default = 8 },
 	-- confort : touche, retour d'appui, delai avant masquage, verrou
 	{ key = "actionbars.keydown", type = "bool", default = false, simple = true },
 	{ key = "actionbars.presshl", type = "bool", default = true, simple = true },

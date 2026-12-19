@@ -633,8 +633,9 @@ end
 -- Repere "monstre de quete" au coin du cadre (cibles et assimiles, pas le joueur ni les amis)
 function U.UpdateQuestMark(f, unit, name)
 	local Q = SUI.QuestTrack
+	local _, guid = UnitExists(unit)
 	local on = unit ~= "player" and Q and Q.MarkWanted and Q.MarkWanted() and not UnitIsPlayer(unit) and not UnitIsFriend("player", unit)
-		and Q.UnitObjective(name) and true or false
+		and Q.UnitObjective(name, guid) and true or false
 	if on then
 		if not f.qTex then
 			f.qTex = f:CreateTexture(nil, "OVERLAY")

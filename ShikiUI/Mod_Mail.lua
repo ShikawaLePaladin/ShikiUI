@@ -97,7 +97,8 @@ function M.Free()
 end
 
 function M.IsAH(sender)
-	return sender ~= nil and sfind(sender, "Auction House", 1, true) ~= nil
+	if sender == nil then return false end
+	return sfind(sender, "Auction House", 1, true) ~= nil or sfind(SUI.Api.Fold(sender), "hotel des ventes", 1, true) ~= nil
 end
 
 local function header(i)

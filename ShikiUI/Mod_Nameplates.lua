@@ -953,10 +953,10 @@ function M.UpdateName(s, plate)
 	local nm = plate.suiName and plate.suiName:GetText() or EMPTY
 	local lv = (cfg.level and plate.suiLevel) and plate.suiLevel:GetText() or nil
 	local Q = SUI.QuestTrack
-	local qk = (Q and Q.MarkWanted and Q.MarkWanted()) and (nm .. "|" .. Q.ver) or false
+	local qk = (Q and Q.MarkWanted and Q.MarkWanted()) and (nm .. "|" .. (s.guid or EMPTY) .. "|" .. Q.ver) or false
 	if qk ~= s.lastQ then
 		s.lastQ = qk
-		if qk and Q.UnitObjective(nm) then
+		if qk and Q.UnitObjective(nm, s.guid) then
 			s.qTex:SetTexture(Q.MARK_TEX)
 			s.qTex:ClearAllPoints()
 			s.qTex:SetPoint("RIGHT", s.nameFs, "LEFT", -1, 0)

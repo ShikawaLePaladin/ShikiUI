@@ -157,8 +157,12 @@ end
 function M.Load()
 	local pl = glob("ShikiCodexPlaces")
 	if type(pl) ~= "table" then
-		local la = glob("LoadAddOn")
-		if la then pcall(la, M.ADDON) end
+		if SUI.Api.HasPack(M.ADDON) then
+			SUI.Api.Unpack(M.ADDON)
+		else
+			local la = glob("LoadAddOn")
+			if la then pcall(la, M.ADDON) end
+		end
 		pl = glob("ShikiCodexPlaces")
 	end
 	if type(pl) ~= "table" or type(pl.z) ~= "table" then

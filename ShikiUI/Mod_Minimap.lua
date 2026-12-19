@@ -1346,6 +1346,7 @@ function M.Build()
 	end
 	if M.on then M.Activate() end
 	M.ApplyOptions()
+	SUI.Layout.Apply("minimap")          -- la taille n'est connue qu'ici : la position (bord droit / haut) en depend
 end
 
 -- ---------------------------------------------------------------- lanceur ShikiUI et menu rapide

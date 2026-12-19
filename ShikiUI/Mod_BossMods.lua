@@ -955,6 +955,7 @@ local PLAIN = {
 local function fold(s)
 	local out = slower(s)
 	out = sgsub(out, "\195[\128-\191]", function(seq) return PLAIN[seq] or seq end)
+	out = sgsub(out, "\226\128\153", "'")
 	return out
 end
 M.fold = fold
@@ -975,12 +976,36 @@ local function targetUnit()
 	return nil
 end
 
+-- Noms francais (plies) des boss dont le nom change : releve dans Babble-Boss et les donnees du Codex -> cle de M.BOSSES
+M.BOSSFR = {
+	["defenseur anubisath"] = "anubisath defender", ["gardien anubisath"] = "anubisath guardian",
+	["ayamiss le chasseur"] = "ayamiss the hunter", ["le prophete skeram"] = "the prophet skeram",
+	["garde de guerre sartura"] = "battleguard sartura", ["seigneur sanglant mandokir"] = "bloodlord mandokir",
+	["seigneur des couvees lashlayer"] = "broodlord lashlayer", ["buru grandgosier"] = "buru the gorger",
+	["docteur weavil"] = "doctor weavil", ["rochebene"] = "ebonroc", ["empereur vek'lor"] = "emperor vek'lor",
+	["fankriss l'inflexible"] = "fankriss the unyielding", ["gueule-de-feu"] = "firemaw",
+	["general drakkisath"] = "general drakkisath", ["golemagg l'incinerateur"] = "golemagg the incinerator",
+	["gothik le moissonneur"] = "gothik the harvester", ["grande veuve faerlina"] = "grand widow faerlina",
+	["heigan l'impur"] = "heigan the unclean", ["grand pretre thekal"] = "high priest thekal",
+	["grand pretre venoxis"] = "high priest venoxis", ["grande pretresse arlokk"] = "high priestess arlokk",
+	["grande pretresse jeklik"] = "high priestess jeklik", ["instructeur razuvious"] = "instructor razuvious",
+	["general rajaxx"] = "general rajaxx", ["gardien gnarlmoon"] = "keeper gnarlmoon", ["lethon"] = "lethon",
+	["horreb"] = "loatheb", ["seigneur kazzak"] = "lord kazzak", ["chambellan executus"] = "majordomo executus",
+	["surveillant nerubien"] = "nerubian overseer", ["noth le porte-peste"] = "noth the plaguebringer",
+	["ossirian l'intouche"] = "ossirian the unscarred", ["le recousu"] = "patchwerk", ["princesse huhuran"] = "princess huhuran",
+	["pyrogarde prophete ardent"] = "pyroguard emberseer", ["tranchetripe l'indompte"] = "razorgore the untamed",
+	["solakar voluteflamme"] = "solakar flamewreath", ["messager de sulfuron"] = "sulfuron harbinger", ["la bete"] = "the beast",
+	["la famille insecte"] = "the bug family", ["les 4 cavaliers"] = "the four horsemen",
+	["vaelastrasz le corrompu"] = "vaelastrasz the corrupt", ["chef de guerre rend blackhand"] = "warchief rend blackhand",
+}
+
 function M.Detect()
 	local unit = targetUnit()
 	local nm = unit and UnitName(unit) or nil
 	local key = nil
 	if nm and nm ~= EMPTY and not UnitIsPlayer(unit) then
 		key = fold(nm)
+		if not M.BOSSES[key] and M.BOSSFR[key] then key = M.BOSSFR[key] end
 		if not M.BOSSES[key] then
 			-- tolerance client FR : "Le Recousu" -> "recousu"
 			local cut = sfind(key, "^l[ae] ")

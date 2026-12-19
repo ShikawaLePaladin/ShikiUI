@@ -1,11 +1,11 @@
 # ShikiUI
 
-**Une suite d'interface complete pour WoW 1.12 (Turtle WoW / OctoWoW), ecrite de zero** — et les paquets de donnees facultatifs qui alimentent son Codex et ses outils de quetes.
+**Une suite d'interface complete pour WoW 1.12 (Turtle WoW / OctoWoW), ecrite de zero** — avec son Codex et ses outils de quetes, dans un seul dossier.
 
 [English](README.md) · Francais
 
-ShikiUI, c'est **un addon plus quatre addons de donnees generes**, livres ensemble dans un seul zip. L'interface fonctionne seule ; les paquets de donnees
-debloquent le **Codex** (butin des donjons, sets, reputations, quetes, monstres) et les **outils de quetes** (epingles de carte et de minicarte, fleche de direction).
+ShikiUI est **un seul addon, dans un seul dossier**. Depuis la version 1.4.0 il contient aussi les donnees du **Codex** (butin des donjons, sets, reputations,
+quetes, monstres) et des **outils de quetes** (epingles de carte et de minicarte, fleche de direction) : plus rien a installer a cote.
 Bilingue **FR/EN** natif (client francais ou anglais), styles thematises, menu Simple/Expert, mode Raid.
 Confort : guide de quetes selon ton niveau et ta zone (`/sui guide`), source du butin dans les infobulles, chronometre de vol, memoire des metiers de tous tes personnages.
 
@@ -25,51 +25,36 @@ Tu cherches quelque chose, et le Codex te le montre *et* le place sur ta carte :
 - *« Ou trouver ce monstre ? »* — recherche par nom, niveaux, et epingles de ses points d'apparition.
 - *« Ou est le marchand, la boite aux lettres, le maitre de vol le plus proche ? »* — epingles de lieux : marchands, boites aux lettres, maitres de vol, herbes, minerais, entraineurs.
 
-Comme ces donnees sont volumineuses, elles ne sont **pas dans ShikiUI** : elles sont livrees dans quatre addons *ShikiCodexData* distincts, charges seulement quand tu ouvres
-le Codex ou une carte. C'est pourquoi ShikiUI est une **suite de paquets** : l'interface d'un cote, les donnees du Codex de l'autre, installees ensemble depuis un seul zip.
+Ces donnees sont volumineuses : elles sont rangees dans `ShikiUI\Codex` sous forme de texte brut et construites seulement quand tu ouvres le Codex ou une carte.
 
-## Les paquets
+## Ce que contient le dossier
 
-```
-                     ┌────────────────────────────┐
-                     │          ShikiUI           │  l'interface : 51 modules, menu /sui,
-                     │       (obligatoire)        │  suivi de quetes, fenetre Codex
-                     └─────────────┬──────────────┘
-        charges a la demande, seulement quand le Codex ou une carte en a besoin
-        ┌───────────────┬──────────┴──────────┬────────────────┐
-┌───────┴───────┐ ┌─────┴──────────┐ ┌────────┴───────┐ ┌──────┴────────┐
-│ShikiCodexData │ │…Data_Quests    │ │…Data_Places    │ │…Data_Mobs     │
-│ butin, sets,  │ │ quetes, epin-  │ │ marchands,     │ │ monstres,     │
-│ reputations,  │ │ gles, fleche   │ │ boites aux     │ │ niveaux,      │
-│ attunements   │ │                │ │ lettres, herbes│ │ points, butin │
-└───────────────┘ └────────────────┘ └────────────────┘ └───────────────┘
-```
+| Dossier | Ce que c'est | Licence |
+|---|---|---|
+| `ShikiUI` | L'interface : menu, modules, suivi de quetes, fenetre Codex | MIT |
+| `ShikiUI/Codex/Data` | Butin des donjons et raids, sets, reputations, attunements, metiers, noms d'objets | GPL v2 (derive d'Atlas-CFM) |
+| `ShikiUI/Codex/Quests` | Titres, niveaux, PNJ et coordonnees des epingles de quetes | GPL v2 (derive d'Atlas-CFM) + MIT (pfQuest) |
+| `ShikiUI/Codex/Places` | Lieux utiles : marchands, boites aux lettres, maitres de vol, herbes, minerais, entraineurs… | MIT (pfQuest) |
+| `ShikiUI/Codex/Mobs` | Monstres : noms, niveaux, points de carte, qui laisse quoi | MIT (pfQuest) |
 
-| Dossier | Ce que c'est | Necessaire pour | Licence |
-|---|---|---|---|
-| `ShikiUI` | L'interface : menu, modules, suivi de quetes, fenetre Codex | tout | MIT |
-| `ShikiCodexData` | Butin des donjons et raids, sets, reputations, attunements, noms d'objets | onglets du Codex *Donjons / Sets / Reputations* | GPL v2 (derive d'Atlas-CFM) |
-| `ShikiCodexData_Quests` | Titres, niveaux, PNJ et coordonnees des epingles de quetes | quetes du Codex, "!" / "?" sur les cartes, fleche | GPL v2 (derive d'Atlas-CFM) + MIT (pfQuest) |
-| `ShikiCodexData_Places` | Lieux utiles : marchands, boites aux lettres, maitres de vol, herbes, minerais, entraineurs… | epingles de lieux sur les cartes | MIT (pfQuest) |
-| `ShikiCodexData_Mobs` | Monstres : noms, niveaux, points de carte, qui laisse quoi | recherche de monstres du Codex (epingles) | MIT (pfQuest) |
-
-Les quatre dossiers `ShikiCodexData*` sont des **donnees generees**, jamais modifiees a la main (`tools/build_codex_data.js`, `tools/build_places.js`,
-`tools/build_mobs.js`), et **charges a la demande** : ils ne coutent ni memoire ni temps de chargement tant que tu n'ouvres pas le Codex ou une carte.
-Sans eux, ShikiUI fonctionne normalement mais le Codex et les epingles de quetes restent vides. Les cinq portent le meme numero de version.
+Les fichiers de `ShikiUI/Codex` sont des **donnees generees**, jamais modifiees a la main.
 Sources et credits : Atlas-CFM, pfQuest et pfQuest-octo-plus — voir le `NOTICE.txt` de chaque dossier.
 
 ## Installation
 
-**Manuel** — telecharger `ShikiUI-vX.Y.Z.zip` dans la [derniere release](https://github.com/ShikawaLePaladin/ShikiUI/releases/latest), le dezipper dans
-`Interface\AddOns\` (les **cinq dossiers** sont a la racine du zip), puis redemarrer le jeu (un nouvel addon demande un redemarrage complet la premiere fois ; ensuite `/reload` suffit).
+**OctoLauncher** — ajouter `https://github.com/ShikawaLePaladin/ShikiUI`. C'est tout : le Codex est compris, et le lanceur propose les mises a jour.
 
-**OctoLauncher** — ajouter `https://github.com/ShikawaLePaladin/ShikiUI` (installe `ShikiUI`), puis les donnees via leurs branches :
-`…/ShikiUI/tree/codexdata`, `…/tree/codexdata-quests`, `…/tree/codexdata-places`, `…/tree/codexdata-mobs`.
-Si le lanceur ne gere pas les branches, prendre les dossiers dans le zip de la release.
+**Manuel** — telecharger [le zip de la branche `launcher`](https://github.com/ShikawaLePaladin/ShikiUI/archive/refs/heads/launcher.zip), le dezipper, renommer le dossier
+`ShikiUI-launcher` en `ShikiUI` et le placer dans `Interface\AddOns\`.
+
+Dans les deux cas, **redemarrer completement le jeu** apres l'installation ou le passage a la 1.4.0.
+
+**Tu viens d'une version 1.3 ou plus ancienne ?** Les dossiers `ShikiCodexData`, `ShikiCodexData_Quests`, `ShikiCodexData_Places` et `ShikiCodexData_Mobs` ne servent plus :
+tu peux les supprimer. Tes reglages sont conserves.
 
 Commande principale : **`/sui`** (menu, assistant de premier lancement inclus). Codex : bouton **Codex** de la minicarte ou `/sui codex`.
 
-## Ce que donnent les paquets Codex
+## Ce que donne le Codex
 
 - **Fenetre Codex** — recherche d'un objet, d'une quete ou d'un monstre ; butin des donjons et raids, sets, recompenses de reputation.
 - **Suivi de quetes** — ton journal a l'ecran, avec un mini bouton fleche par quete ; la **fleche de direction** suit l'objectif le plus proche
@@ -154,5 +139,5 @@ node tools/build_mobs.js --check          # idem pour les donnees de monstres
 
 ## Licence
 
-Le code (`ShikiUI/`, `standalone/`) est sous licence MIT — voir `LICENSE`. Chaque dossier de donnees porte son `NOTICE.txt` (et un `LICENSE`
-quand la GPL v2 s'applique) ; les paquets de donnees sont des oeuvres separees et ne changent pas la licence du code de l'interface.
+Le code (`ShikiUI/`, `standalone/`) est sous licence MIT — voir `LICENSE`. Chaque dossier de donnees de `ShikiUI/Codex/` porte son `NOTICE.txt` (et un `LICENSE`
+quand la GPL v2 s'applique) ; ces donnees sont des oeuvres separees et ne changent pas la licence du code de l'interface.

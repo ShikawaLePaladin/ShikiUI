@@ -60,6 +60,14 @@ M.TAUNTS = { ["Taunt"] = true, ["Growl"] = true, ["Mocking Blow"] = true, ["Hand
 	["Provocation"] = true, ["Grondement"] = true, ["Coup moqueur"] = true,
 	["Cri d'affrontement"] = true, ["Rugissement d'affrontement"] = true,
 	["Cri de defi"] = true, ["Rugissement de defi"] = true }
+do
+	-- noms reels du client francais
+	local fr = {}
+	for en in pairs(M.TAUNTS) do
+		if SUI.Api.SPELLFR[en] then table.insert(fr, SUI.Api.SPELLFR[en]) end
+	end
+	for i = 1, table.getn(fr) do M.TAUNTS[fr[i]] = true end
+end
 -- Resolution FR -> EN pour le grimoire (M.want est indexe par les noms EN).
 M.FRBOOK = {
 	["provocation"] = "Taunt", ["grondement"] = "Growl", ["coup moqueur"] = "Mocking Blow",
@@ -258,7 +266,8 @@ function M.ScanBook()
 	while i <= 400 do
 		local name = GetSpellName(i, BOOKTYPE_SPELL)
 		if not name then break end
-		local en = M.FRBOOK[string.lower(name)] or name   -- grimoire FR : nom reel resol vers la cle EN
+		local en = SUI.Api.SpellEN(name)
+		if en == name then en = M.FRBOOK[string.lower(name)] or name end   -- grimoire FR : nom reel resol vers la cle EN
 		if M.want[en] then M.book[en] = i end
 		i = i + 1
 	end

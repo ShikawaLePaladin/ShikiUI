@@ -64,13 +64,13 @@ M.CC_ORDER = { "stun", "fear", "root", "silence", "disorient", "poly", "sap" }
 -- Alias FR plie -> EN plie (client frFR d'OctoWow). Noms officiels FR vanilla.
 M.FR2EN = {
 	["marteau de la justice"] = "hammer of justice", ["fracasser"] = "bash", ["coup de pied au rein"] = "kidney shot",
-	["intimidation"] = "intercept", ["piege des ancetres"] = "war stomp", ["horion de flamme"] = "impact",
+	["piege des ancetres"] = "war stomp", ["horion de flamme"] = "impact",
 	["coup de concussif"] = "concussion blow", ["cauchemar"] = "fear", ["cri psychique"] = "psychic scream",
 	["cri d'intimidation"] = "intimidating shout", ["hurlement de terreur"] = "howl of terror",
 	["racines entravantes"] = "entangling roots", ["nova de givre"] = "frost nova", ["geler"] = "freeze",
-	["garrot"] = "garrote", ["assommer"] = "gouge", ["aveugler"] = "blind", ["repentir"] = "repentance",
+	["garrot"] = "garrote", ["aveugler"] = "blind", ["repentir"] = "repentance",
 	["metamorphose"] = "polymorph", ["metamorphose : porc"] = "polymorph: pig", ["metamorphose : tortue"] = "polymorph: turtle",
-	["camouflage"] = "sap", ["somnifer"] = "sap", ["silence"] = "silence",
+	["somnifer"] = "sap", ["silence"] = "silence",
 }
 
 local PLAIN = {
@@ -92,8 +92,9 @@ M.fold = fold
 -- Categorie de controle pour un nom de sort (EN ou FR, plie), ou nil.
 function M.CcCat(name)
 	if not name or name == EMPTY then return nil end
-	local low = fold(name)
-	if M.FR2EN[low] then low = M.FR2EN[low] end
+	local en = SUI.Api.SpellEN(name)
+	local low = fold(en)
+	if en == name and M.FR2EN[low] then low = M.FR2EN[low] end
 	local cat
 	for cat, d in pairs(M.CC) do
 		if d.names[low] then return cat end
@@ -228,7 +229,8 @@ function M.OnLog(ev, msg)
 	if sfind(msg, "afflicted by", 1, true) then
 		_, _, v, sp = sfind(msg, "^([^%s]+).- afflicted by (.+)%.$")
 	elseif sfind(msg, "subit", 1, true) then
-		_, _, v, sp = sfind(msg, "^(.-) subit (.+)%.$")
+		_, _, v, sp = sfind(msg, "^(.-) subit les effets de (.-)%s*%(?%d*%)?%.$")
+		if not v then _, _, v, sp = sfind(msg, "^(.-) subit (.+)%.$") end
 	elseif sfind(msg, "est afflige", 1, true) then
 		_, _, v, sp = sfind(msg, "^(.-) est afflige par (.+)%.$")
 	end

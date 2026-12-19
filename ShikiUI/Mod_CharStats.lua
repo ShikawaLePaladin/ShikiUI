@@ -138,8 +138,50 @@ M.PATS = {
 M.TALPATS = {
 	{ "Increases your chance to hit with melee weapons by (%d+)%%", "hit" },
 	{ "Increases your chance to hit with spells by (%d+)%%", "shit" },
-	{ "(%d+)%% of your mana regeneration to continue while casting", "casting" },
+	{ "(%d+)%% of your [Mm]ana regeneration to continue while casting", "casting" },
+	{ "Increases your chance to hit with melee and ranged attacks by (%d+)%%", "hit" },
+	{ "Increases your chance to hit with melee attacks and spells by (%d+)%%", "hit" },
+	{ "Increases your chance to hit with melee attacks and spells by (%d+)%%", "shit" },
 }
+-- Client francais : memes seaux, compares au texte PLIE (Api.Fold : minuscules, sans accents, sans espace autour des deux-points).
+-- Phrases relevees dans Spell.dbc, SpellItemEnchantment.dbc et GlobalStrings du client. "1%" ou "1 %" selon les phrases.
+M.PATS.fr = {
+	{ "^equipe:augmente vos chances de toucher de (%d+) ?%%%.?$", "hit" },
+	{ "^equipe:augmente vos chances de toucher avec des sorts de (%d+) ?%%", "shit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques", "hit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de toucher avec les sorts et les attaques", "shit" },
+	{ "^equipe:augmente vos chances d'infliger un coup critique avec vos sorts de (%d+) ?%%", "scrit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de reussir un coup critique avec les sorts et les attaques", "scrit" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de reussir un coup critique avec les sorts et les attaques", "crit" },
+	{ "^equipe:augmente les degats et les soins pro%a+ par les sorts et effets magiques de (%d+) au maximum", "sp" },
+	{ "^equipe:augmente les soins prodigues par les sorts et effets de (%d+) au maximum", "heal" },
+	{ "^equipe:rend (%d+) points? de mana toutes les 5 sec", "mp5" },
+	{ "^soins %+(%d+) et %d+ mana toutes les 5 sec", "heal" },
+	{ "^soins %+%d+ et (%d+) mana toutes les 5 sec", "mp5" },
+	{ "^%+(%d+) points? de mana toutes les 5 sec", "mp5" },
+	{ "^equipe:diminue les resistances magiques des cibles de vos sorts de (%d+)", "spen" },
+	{ "^%+(%d+) a la penetration des sorts", "spen" },
+	{ "^equipe:vos attaques ignorent (%d+)", "apen" },
+	{ "^penetration d'armure %+(%d+)", "apen" },
+	{ "^equipe:augmente l[ea] %a+ de blocage de votre bouclier de (%d+)", "bv" },
+	{ "^bloquer:(%d+)$", "bv" },
+	{ "^equipe:augmente l[ea] hate.- de (%d+) ?%%", "haste" },
+	{ "^equipe:augmente de (%d+) ?%% votre vitesse d'attaque et d'incantation", "haste" },
+	{ "^equipe:augmente votre vitesse d'incantation de (%d+) ?%%", "haste" }, { "^%+(%d+)%% hate", "haste" },
+	{ "^equipe:augmente vos chances d'infliger un coup critique de (%d+) ?%%", "crit" },
+	{ "^equipe:augmente vos chances d'esquiver une attaque de (%d+) ?%%", "dodge" },
+	{ "^equipe:augmente vos chances de parer une attaque de (%d+) ?%%", "parry" },
+	{ "^equipe:augmente vos chances de bloquer les attaques avec un bouclier de (%d+) ?%%", "block" },
+	{ "^equipe:augmente de (%d+) ?%% vos chances de bloquer les attaques", "block" },
+}
+M.TALPATS.fr = {
+	{ "^augmente vos chances de toucher avec les armes de melee de (%d+) ?%%", "hit" },
+	{ "^augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "hit" },
+	{ "^augmente vos chances de toucher avec les sorts et attaques de melee de (%d+) ?%%", "shit" },
+	{ "^vous confere (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+	{ "^vous permet de conserver (%d+) ?%% de votre vitesse de recuperation du mana", "casting" },
+}
+local FRGAME = (GetLocale and GetLocale() == "frFR") and true or false
 
 function M.ReadConfig()
 	local cfg = M.cfg
@@ -279,30 +321,43 @@ function M.ReadLines(bucket, pats, stopAtNext)
 	local tip = M.tip
 	local n = tip:NumLines()
 	if n > MAXLINES then n = MAXLINES end
+	local nextRank = getglobal("TOOLTIP_TALENT_NEXT_RANK")          -- "Prochain rang :" sur un client francais
+	if type(nextRank) ~= "string" or nextRank == "" then nextRank = "Next rank" end
 	for i = 1, n do
 		local fs = getglobal(M.lineNames[i])
 		local text = fs and fs:GetText()
 		if text then
-			if stopAtNext and strfind(text, "^Next rank") then return end
+			if stopAtNext and (strfind(text, "^Next rank") or strfind(text, nextRank, 1, true)) then return end
 			for k = 1, getn(pats) do
 				local p = pats[k]
 				local _, _, v = strfind(text, p[1])
 				if v then bucket[p[2]] = bucket[p[2]] + tonumber(v) end
 			end
+			if FRGAME and pats.fr then
+				local low = SUI.Api.Fold(text)
+				for k = 1, getn(pats.fr) do
+					local p = pats.fr[k]
+					local _, _, v = strfind(low, p[1])
+					if v then bucket[p[2]] = bucket[p[2]] + tonumber(v) end
+				end
+			end
 		end
 	end
 end
 
--- Vrai si une ligne de DROITE de l'infobulle courante vaut 'word' (le type d'objet "Shield" y est affiche).
-function M.RightHas(word)
-	local n = M.tip:NumLines()
-	if n > MAXLINES then n = MAXLINES end
-	for i = 1, n do
-		local fs = getglobal(M.rightNames[i])
-		local text = fs and fs:GetText()
-		if text == word then return true end
-	end
-	return false
+-- Numero d'objet d'un emplacement d'equipement, ou nil
+local function slotItem(unit, slot)
+	local link = GetInventoryItemLink and GetInventoryItemLink(unit, slot)
+	local _, _, id = strfind(link or "", "item:(%d+)")
+	return id and tonumber(id) or nil
+end
+
+-- L'objet de la main gauche est-il un bouclier ? (par son emplacement d'equipement : le mot "Shield" n'est pas affiche en francais)
+function M.HasShield(unit)
+	local id = slotItem(unit, 17)
+	if not id or not GetItemInfo then return false end
+	local _, _, _, _, _, _, _, loc = GetItemInfo(id)
+	return loc == "INVTYPE_SHIELD"
 end
 
 function M.ScanGear()
@@ -313,7 +368,7 @@ function M.ScanGear()
 		M.tip:SetOwner(UIParent, "ANCHOR_NONE")
 		if M.tip:SetInventoryItem("player", slot) then
 			M.ReadLines(M.gear, M.PATS, false)
-			if slot == 17 and M.RightHas("Shield") then M.gear.shield = 1 end
+			if slot == 17 and M.HasShield("player") then M.gear.shield = 1 end
 		end
 	end
 end
@@ -1300,6 +1355,24 @@ M.INSPPATS = {
 	{ "^%+(%d+) Shadow Resistance", "rshadow" }, { "^%+(%d+) Arcane Resistance", "rarcane" }, { "^%+(%d+) All Resistances", "allres" },
 	{ "^%+(%d+) Spell Damage and Healing", "sp" }, { "^Spell Damage %+(%d+)", "sp" }, { "^Healing Spells %+(%d+)", "heal" },
 }
+-- Memes lignes sur un client francais (texte plie ; "mana" s'ecrit pareil dans les deux langues : deja lu au-dessus)
+M.INSPPATS.fr = {
+	{ "^%+(%d+) force", "str" }, { "^%+(%d+) agilite", "agi" }, { "^%+(%d+) endurance", "sta" }, { "^%+(%d+) intelligence", "int" },
+	{ "^%+(%d+) esprit", "spi" }, { "^toutes les caracteristiques %+(%d+)", "allstats" },
+	{ "^armure:(%d+)", "armor" }, { "^%+(%d+) armure", "armor" }, { "^armure renforcee %+(%d+)", "armor" }, { "^armure %+(%d+)", "armor" },
+	{ "^%+(%d+) vie", "hp" }, { "^points de vie %+(%d+)", "hp" },
+	{ "^%+(%d+) a la puissance d'attaque%.?$", "ap" }, { "^equipe:%+(%d+) a la puissance d'attaque%.$", "ap" },
+	{ "^equipe:%+(%d+) a la puissance des attaques a distance", "rap" },
+	{ "^equipe:defense augmentee de (%d+)", "defense" }, { "^%+(%d+) defense", "defense" }, { "^defense %+(%d+)", "defense" },
+	{ "^%+(%d+) .-resistance .-feu", "rfire" }, { "^%+(%d+) .-resistance .-nature", "rnature" }, { "^%+(%d+) .-resistance .-givre", "rfrost" },
+	{ "^%+(%d+) .-resistance .-ombre", "rshadow" }, { "^%+(%d+) .-resistance .-arcanes", "rarcane" }, { "^%+(%d+) a toutes les resistances", "allres" },
+	{ "^%+(%d+) aux degats .-soins", "sp" }, { "^degats des sorts %+(%d+)", "sp" }, { "^sorts de soins %+(%d+)", "heal" },
+}
+-- "Equipe : Haches augmentees de 7." : nom de competence francais plie -> nom anglais (cle de sum.wsk)
+local WSKFR = { haches = "Axes", epees = "Swords", masses = "Maces", masse = "Maces", dagues = "Daggers", arcs = "Bows", ["armes d'hast"] = "Polearms",
+	["armes a feu"] = "Guns", arbaletes = "Crossbows", batons = "Staves", ["armes de jet"] = "Thrown", baguettes = "Wands",
+	["armes de pugilat"] = "Fist Weapons", ["haches a deux mains"] = "Two-handed Axes", ["epees a deux mains"] = "Two-handed Swords",
+	["masses a deux mains"] = "Two-handed Maces" }
 local function matchLine(sum, pats, text)
 	for k = 1, getn(pats) do
 		local _, _, v = strfind(text, pats[k][1])
@@ -1308,6 +1381,10 @@ local function matchLine(sum, pats, text)
 			sum[key] = (sum[key] or 0) + tonumber(v)
 		end
 	end
+end
+local function matchBoth(sum, pats, text, low)
+	matchLine(sum, pats, text)
+	if low and pats.fr then matchLine(sum, pats.fr, low) end
 end
 
 -- Somme de l'equipement de 'unit' ; renvoie la table des totaux et le nombre d'objets lus.
@@ -1334,14 +1411,27 @@ function M.InspectScan(unit)
 						text = "Equip: " .. string.sub(text, 6)
 					end
 				end
+				local low = text and FRGAME and SUI.Api.Fold(text) or nil
+				if low and strfind(low, "^complet:") then
+					if seen[low] then
+						text, low = nil, nil
+					else
+						seen[low] = true
+						low = "equipe:" .. string.sub(low, 9)
+					end
+				end
 				if text then
-					matchLine(sum, M.PATS, text)
-					matchLine(sum, M.INSPPATS, text)
+					matchBoth(sum, M.PATS, text, low)
+					matchBoth(sum, M.INSPPATS, text, low)
 					local _, _, wname, wv = strfind(text, "^Equip: Increased (.-) %+(%d+)%.?$")
+					if not wname and low then
+						_, _, wname, wv = strfind(low, "^equipe:(.-) augmente%a* [de+ ]*(%d+)%.?$")
+						wname = wname and WSKFR[wname]
+					end
 					if wname then sum.wsk[wname] = (sum.wsk[wname] or 0) + tonumber(wv) end
 				end
 			end
-			if slot >= 16 and slot <= 18 then weap[slot] = M.ReadWeapon(n) end
+			if slot >= 16 and slot <= 18 then weap[slot] = M.ReadWeapon(n, slotItem(unit, slot)) end
 		end
 	end
 	local all = sum.allstats
@@ -1366,18 +1456,22 @@ local WSKILL = { Axe = "Axes", Sword = "Swords", Mace = "Maces", Dagger = "Dagge
 local RACIAL = { Human = { Sword = true, Mace = true }, Orc = { Axe = true }, Dwarf = { Gun = true }, Troll = { Bow = true, Thrown = true } }
 
 -- Degats, vitesse et type de l'arme dont l'infobulle est chargee (nil si l'objet ne fait pas de degats).
-function M.ReadWeapon(n)
+function M.ReadWeapon(n, id)
 	local w
-	local kind, two
+	local kind, two = SUI.Api.ItemSub(id), nil
+	if not WSKILL[kind or ""] then kind = nil end
+	local twoHand = getglobal("INVTYPE_2HWEAPON")
 	for i = 1, n do
 		local l, r = getglobal(M.lineNames[i]), getglobal(M.rightNames[i])
 		local lt, rt = l and l:GetText(), r and r:GetText()
 		if lt then
 			local _, _, a, b = strfind(lt, "^(%d+) %- (%d+) Damage")
+			if not a and FRGAME and not w then _, _, a, b = strfind(SUI.Api.Fold(lt), "^degats:(%d+) %- (%d+)") end
+			if lt == twoHand then two = true end
 			if a and not w then
 				w = { dmin = tonumber(a), dmax = tonumber(b) }
-				local _, _, sp = strfind(rt or "", "^Speed ([%d%.]+)")
-				w.speed = tonumber(sp)
+				local _, _, sp = strfind(rt or "", "(%d+[%.,]%d+)%s*$")      -- "Speed 2.60", "Vitesse 2,60"
+				w.speed = sp and tonumber((gsub(sp, ",", "."))) or nil
 			elseif lt == "Main Hand" or lt == "Off Hand" or lt == "One-Hand" or lt == "Two-Hand" or lt == "Ranged" or lt == "Thrown" then
 				if lt == "Two-Hand" then two = true end
 				if lt == "Thrown" then kind = "Thrown" end

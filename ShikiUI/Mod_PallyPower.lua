@@ -76,14 +76,14 @@ M.CLASSDEF = {
 	MAGE = { wisdom = true }, WARLOCK = { wisdom = true }, PRIEST = { wisdom = true },
 	DRUID = { wisdom = true }, SHAMAN = { wisdom = true }, PALADIN = { wisdom = true },
 }
-M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of Crusader" }
+M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of the Crusader" }
 M.GREATERPFX = "Greater "
 -- Noms FR (client frFR depuis OctoWow) : incantations, jugements et lecture d'infobulle selon la langue du jeu.
 -- Sequences d'echappement ASCII : \195\169 = e accentue, etc. (comparaisons faites en plie, voir fold plus bas).
 M.SPELLS_FR = { kings = "Ben\195\169diction des Rois", wisdom = "Ben\195\169diction de Sagesse", might = "Ben\195\169diction de Puissance",
-	salvation = "Ben\195\169diction de Salut", light = "Ben\195\169diction de Lumi\195\168re", sanctuary = "Ben\195\169diction de Sanctuaire" }
+	salvation = "Ben\195\169diction de Salut", light = "Ben\195\169diction de Lumi\195\168re", sanctuary = "B\195\169n\195\169diction du sanctuaire" }
 M.GREATER_FR = "Ben\195\169diction sup\195\169rieure "
-M.SPELLS_GFR = { kings = "Ben\195\169diction sup\195\169rieure des Rois", wisdom = "Ben\195\169diction sup\195\169rieure de Sagesse", might = "Ben\195\169diction sup\195\169rieure de Puissance", salvation = "Ben\195\169diction sup\195\169rieure de Salut", light = "Ben\195\169diction sup\195\169rieure de Lumi\195\168re", sanctuary = "Ben\195\169diction sup\195\169rieure de Sanctuaire" }
+M.SPELLS_GFR = { kings = "B\195\169n\195\169diction des rois sup\195\169rieure", wisdom = "B\195\169n\195\169diction de sagesse sup\195\169rieure", might = "B\195\169n\195\169diction de puissance sup\195\169rieure", salvation = "B\195\169n\195\169diction de salut sup\195\169rieure", light = "B\195\169n\195\169diction de lumi\195\168re sup\195\169rieure", sanctuary = "B\195\169n\195\169diction du sanctuaire sup\195\169rieure" }
 M.JUDGES_FR = { light = "Jugement de Lumi\195\168re", wisdom = "Jugement de Sagesse", crusader = "Jugement du crois\195\169" }
 M.ROWS = 40
 M.MAXCLASS = 10
@@ -1373,9 +1373,36 @@ function M.KnowsNone()
 end
 
 M.peerTanks = {}      -- [nom] = true : tank annonce par le chef avec l'addon PallyPower (messages TANK / CLTNK), pour la session
+-- Ma specialisation : paladin avec le plus de points dans Protection (onglet 2) = tank, sans avoir a se marquer a la main.
+-- Relu au plus toutes les 3 s (IsTank est appele pour chaque ligne du raid).
+M.specTank, M.specAt = false, -100
+function M.SpecTank()
+	local now = GetTime()
+	if now - M.specAt < 3 then return M.specTank end
+	M.specAt = now
+	M.specTank = false
+	local _, class = UnitClass("player")
+	local gtt = getglobal("GetTalentTabInfo")
+	if class == "PALADIN" and type(gtt) == "function" then
+		local ok, a, b, c = pcall(function()
+			local _, _, p1 = gtt(1)
+			local _, _, p2 = gtt(2)
+			local _, _, p3 = gtt(3)
+			return p1, p2, p3
+		end)
+		if ok and type(a) == "number" and type(b) == "number" and type(c) == "number" then
+			M.specTank = (b > 0 and b >= a and b >= c) and true or false
+		end
+	end
+	return M.specTank
+end
+
 function M.IsTank(name)
 	local a = M.assign and M.assign[name]
-	return ((a and a.tank) or M.peerTanks[name]) and true or false
+	if (a and a.tank) or M.peerTanks[name] then return true end
+	-- mon propre rang : tank d'apres ma specialisation, sauf si je l'ai retire a la main (a.nospec)
+	if name == UnitName("player") and not (a and a.nospec) and M.SpecTank() then return true end
+	return false
 end
 
 function M.SetFlag(name, flag, want)
@@ -1410,7 +1437,7 @@ function M.WishList(r)
 	local w
 	if M.IsTank(r.name) then
 		w = { "kings", "might", "light", "sanctuary", "wisdom" }
-		if file == "PALADIN" then tinsert(w, 1, "salvation") end       -- paladin tank : Salut d'abord (OctoManaSwap)
+		if file == "PALADIN" then tinsert(w, 1, "sanctuary") end       -- paladin tank : Sanctuaire d'abord (10 min, de mes propres mains), jamais la Salut
 	elseif file == "WARRIOR" or file == "ROGUE" then
 		w = { "salvation", "might", "kings", "light", "sanctuary" }
 	elseif file == "MAGE" or file == "WARLOCK" or file == "PRIEST" then
@@ -1910,6 +1937,7 @@ function M.ToggleFlag(n, flag)
 		want = not M.IsTank(n)
 		M.SetFlag(n, flag, want)
 		if not want then M.peerTanks[n] = nil end
+		if n == UnitName("player") then asg(n).nospec = (not want) and true or nil end      -- retire a la main : la specialisation ne le remet pas
 		M.ShareTank(n, want)
 	else
 		want = M.SetFlag(n, flag)
@@ -3092,6 +3120,8 @@ function M.BuildMini()
 	-- les icones a refaire clignotent
 	f:SetScript("OnUpdate", function()
 		local a = M.BlinkAlpha()
+		if a == this.lastA then return end          -- la valeur ne change que 3 fois par seconde : rien a faire entre deux
+		this.lastA = a
 		for j = 1, getn(M.BLESS) do
 			local b = f.btn[j]
 			if b then b:SetAlpha(b.blink and a or 1) end
@@ -3139,6 +3169,7 @@ function M.MiniPaint()
 			b:SetBackdropBorderColor(col[1], col[2], col[3], 1)
 			b.cnt:SetText(nm > 0 and nm or EMPTY)
 			b.blink = nm > 0
+			f.lastA = nil
 			b:Show()
 		else
 			b:Hide()

@@ -54,9 +54,9 @@ function M.Read()
 				if ok3 and type(no) == "number" then
 					if no > M.MAXOBJ then no = M.MAXOBJ end
 					for j = 1, no do
-						local ok4, text, _, done = pcall(gb, j, i)
+						local ok4, text, typ, done = pcall(gb, j, i)
 						if ok4 and type(text) == "string" and text ~= "" then
-							tinsert(e.objs, { text = text, done = (done == 1 or done == true) })
+							tinsert(e.objs, { text = text, typ = typ, done = (done == 1 or done == true) })
 						end
 					end
 				end
@@ -86,7 +86,9 @@ local function codex()
 	return nil
 end
 
--- Index titre minuscule -> { numeros } (anglais et francais), construit une fois quand les donnees sont chargees
+-- Index titre (sans casse, accents ni distinction d'apostrophe, voir M.FoldName) -> { numeros } (anglais et francais), construit une
+-- fois quand les donnees sont chargees. Le serveur francais peut ecrire l'apostrophe typographique (U+2019) la ou les donnees ont
+-- l'apostrophe ASCII : ces quetes sont reconnues directement, sans passer par le rapprochement par mots.
 function M.TitleIndex(Cx)
 	if M.tix then return M.tix end
 	local P = Cx.P
@@ -97,7 +99,7 @@ function M.TitleIndex(Cx)
 	local idx = {}
 	local function add(id, t)
 		if type(t) ~= "string" then return end
-		local k = slower(t)
+		local k = M.FoldName(t)
 		local l = idx[k]
 		if not l then
 			idx[k] = { id }
@@ -167,10 +169,11 @@ function M.Resolve(e)
 	if not Cx then return nil end
 	local idx = M.TitleIndex(Cx)
 	if not idx then return nil end
-	local l = idx[slower(e.title)]
+	local l = idx[M.FoldName(e.title)]
 	if not l then
 		-- titres du serveur francais differents des donnees ("Eagan Tannepeau" / "Eagan le tanneur") : rapprochement par mots
 		e.id = M.FuzzyId(Cx, e) or false
+		M.Bump()
 		return e.id
 	end
 	local best, any = nil, nil
@@ -181,7 +184,20 @@ function M.Resolve(e)
 		if lvl == e.level and (not best or id < best) then best = id end
 	end
 	e.id = best or any
+	M.Bump()
 	return e.id
+end
+
+-- Un numero de quete vient d'etre trouve (ou les donnees de monstres sont lisibles) : les reperes de quete sont recalcules, une seule
+-- fois pour toutes les quetes resolues dans la foulee.
+function M.Bump()
+	if M.bumpTask then return end
+	M.bumpTask = SUI.After(0.3, function()
+		M.bumpTask = nil
+		if not M.on then return end
+		M.ver = M.ver + 1
+		if SUI.Units and SUI.Units.MarkAll then SUI.Units.MarkAll() end
+	end, "questtrack.bump")
 end
 
 -- ---------------------------------------------------------------- choix des quetes affichees
@@ -417,11 +433,11 @@ local function inLog(title)
 	return false
 end
 
--- Titres du journal en minuscules (recalcule quand la liste change)
+-- Titres du journal, sous la cle de l'index des titres (recalcule quand la liste change)
 local function logTitles()
 	if M.lts and M.ltsVer == M.ver then return M.lts end
 	local t = {}
-	for i = 1, getn(M.list) do t[slower(M.list[i].title)] = true end
+	for i = 1, getn(M.list) do t[M.FoldName(M.list[i].title)] = true end
 	M.lts, M.ltsVer = t, M.ver
 	return t
 end
@@ -433,8 +449,8 @@ local function inLogId(P, id)
 	if not qd then return false end
 	local en = qd.en and qd.en.t and qd.en.t[id]
 	local fr = qd.fr and qd.fr.t and qd.fr.t[id]
-	if en and lt[slower(en)] then return true end
-	if fr and lt[slower(fr)] then return true end
+	if en and lt[M.FoldName(en)] then return true end
+	if fr and lt[M.FoldName(fr)] then return true end
 	return false
 end
 
@@ -546,7 +562,7 @@ end
 -- Tranches de niveau des zones et donjons (vue d'un continent), ecrites dans la mer de la carte du monde
 M.ZL = {
 	{ "Ashenvale", "Orneval", 18, 30, 1 }, { "Azshara", "Azshara", 45, 55, 1 }, { "The Barrens", "Les Tarides", 10, 25, 1 },
-	{ "Darkshore", "Sombrevallon", 10, 20, 1 }, { "Desolace", "Desolace", 30, 40, 1 }, { "Durotar", "Durotar", 1, 10, 1 },
+	{ "Darkshore", "Sombrivage", 10, 20, 1 }, { "Desolace", "Desolace", 30, 40, 1 }, { "Durotar", "Durotar", 1, 10, 1 },
 	{ "Dustwallow Marsh", "Marecage d'Aprefange", 35, 45, 1 }, { "Felwood", "Gangrebois", 48, 55, 1 }, { "Feralas", "Feralas", 40, 50, 1 },
 	{ "Moonglade", "Reflet-de-Lune", 55, 60, 1 }, { "Mulgore", "Mulgore", 1, 10, 1 }, { "Silithus", "Silithus", 55, 60, 1 },
 	{ "Stonetalon Mountains", "Les Serres-Rocheuses", 15, 27, 1 }, { "Tanaris", "Tanaris", 40, 50, 1 }, { "Teldrassil", "Teldrassil", 1, 10, 1 },
@@ -572,7 +588,8 @@ M.DL = {
 	{ "Blackwing Lair", "Repaire de l'Aile noire", 60, 60, 2 }, { "Zul'Gurub", "Zul'Gurub", 60, 60, 2 }, { "Naxxramas", "Naxxramas", 60, 60, 2 },
 }
 
--- Nom de zone sans accents ni majuscules (client francais : le jeu ecrit "Foret d'Elwynn" avec accents)
+-- Nom sans casse, accents ni apostrophe typographique (client francais : le jeu ecrit "Foret d'Elwynn" avec accents et l'apostrophe
+-- U+2019). Sert aux titres de quetes (index, journal) et a la legende. Un texte ASCII pur (la plupart des titres anglais) n'est pas relu.
 local FOLD = {
 	{ "\195[\160-\165\128-\133]", "a" }, { "\195\167", "c" }, { "\195[\168-\171\136-\139]", "e" },
 	{ "\195[\172-\175\140-\143]", "i" }, { "\195[\178-\182\146-\150]", "o" }, { "\195[\185-\188\153-\156]", "u" },
@@ -580,6 +597,7 @@ local FOLD = {
 }
 local function foldName(n)
 	n = slower(n or "")
+	if not string.find(n, "[\128-\255]") then return n end
 	for i = 1, getn(FOLD) do n = string.gsub(n, FOLD[i][1], FOLD[i][2]) end
 	return n
 end
@@ -712,17 +730,160 @@ function M.LegendPaint()
 	for i = m + 1, 24 do f.ds[i]:SetText("") end
 end
 
--- Objectif de tes quetes qui vise ce monstre (nom de l'unite survolee) : { title, text } ou nil. Lit seulement le journal deja charge (M.list) :
--- un objectif "Vermine kobold tue : 2/10" vise "Vermine kobold" ; les objectifs deja remplis sont ignores.
+-- Cibles d'une quete d'apres les donnees du Codex (fixes : gardees par numero de quete) : { typ, names, ids, who }.
+--   typ "monster" : monstre a tuer ; typ "item" : objet a ramasser, dont les monstres viennent de ShikiCodexData_Mobs (table d).
+--   names = noms plies (anglais, francais) de ce que le journal affiche ; ids / who = numeros et noms plies des monstres concernes.
+-- nil = donnees de monstres pas encore chargees (jamais de chargement en combat) : nouvel essai a la sortie du combat.
+M.MINPCT = 1                 -- un butin plus rare (en %) ne marque pas le monstre
+M.refCache = {}
+
+local function addName(out, t, id)
+	local s = type(t) == "table" and t[id]
+	if type(s) == "string" and s ~= "" then tinsert(out, M.FoldName(s)) end
+end
+
+function M.QuestTargets(Cx, id)
+	local t = M.refCache[id]
+	if t then return t end
+	local P = Cx.P
+	local q, Q = P.Quest(id), P.Q()
+	if not q or not Q then return nil end
+	t = {}
+	for i = 1, getn(q.obj) do
+		local r = q.obj[i]
+		if r.kind == "u" then
+			local e = { typ = "monster", names = {}, ids = { r.id } }
+			addName(e.names, Q.en.u, r.id)
+			addName(e.names, Q.fr.u, r.id)
+			e.who = e.names
+			tinsert(t, e)
+		elseif r.kind == "i" then
+			if not glob("ShikiCodexMobs") and not P.mobTried and SUI.InCombat() then
+				if not M.waitMobs then
+					M.waitMobs = true
+					SUI.WhenSafe(function()
+						M.waitMobs = nil
+						M.Bump()
+					end)
+				end
+				return nil
+			end
+			local e = { typ = "item", names = {}, ids = {}, who = {} }
+			local D, md = P.Data(), P.Mobs()
+			addName(e.names, Q.en.i, r.id)
+			addName(e.names, Q.fr.i, r.id)
+			addName(e.names, D and D.en and D.en.i, r.id)
+			addName(e.names, D and D.fr and D.fr.i, r.id)
+			local s = md and type(md.d) == "table" and md.d[r.id]
+			if type(s) == "string" then
+				for mid, pct in string.gfind(s, "(%d+):([%d%.]+)") do
+					if (tonumber(pct) or 0) >= M.MINPCT then
+						mid = tonumber(mid)
+						tinsert(e.ids, mid)
+						addName(e.who, md.n.en, mid)
+						addName(e.who, md.n.fr, mid)
+					end
+				end
+			end
+			tinsert(t, e)
+		end
+	end
+	M.refCache[id] = t
+	return t
+end
+
+-- Le texte d'objectif (deja plie) commence-t-il par ce nom ? ("croc de loup : 2/8" et "croc de loup", pas "croc de loupiote")
+local function startsWith(text, nm)
+	local n = string.len(nm)
+	return string.sub(text, 1, n) == nm and not string.find(string.sub(text, n + 1, n + 1), "[%a%d\128-\255]")
+end
+
+-- Objectif du journal designe par l'un de ces noms : son indice, ou nil
+local function objIndex(e, t)
+	for j = 1, getn(e.objs) do
+		local o = e.objs[j]
+		if o.typ == t.typ then
+			local low = M.FoldName((string.gsub(o.text, "\194\160", " ")))
+			for k = 1, getn(t.names) do
+				if startsWith(low, t.names[k]) then return j end
+			end
+		end
+	end
+	return nil
+end
+
+-- Ajoute { title, text } sous cette cle (numero ou nom de monstre) ; plusieurs quetes pour le meme monstre : chainees par .next
+local function putTarget(key, title, text)
+	local r = M.tg[key]
+	if not r then
+		M.tg[key] = { title = title, text = text }
+		return
+	end
+	while true do
+		if r.title == title and r.text == text then return end
+		if not r.next then break end
+		r = r.next
+	end
+	r.next = { title = title, text = text }
+end
+
+-- Monstres vises par les objectifs NON remplis du journal : M.tg[numero] et M.tg[nom plie]. Refait seulement quand M.ver change.
+function M.BuildTargets()
+	M.tg, M.tgVer = {}, M.ver
+	local Cx = codex()
+	if not Cx then return end
+	for i = 1, getn(M.list) do
+		local e = M.list[i]
+		local ts = e.id and not e.complete and getn(e.objs) > 0 and M.QuestTargets(Cx, e.id) or nil
+		if ts then
+			local idx, taken = {}, {}
+			for k = 1, getn(ts) do
+				idx[k] = objIndex(e, ts[k])
+				if idx[k] then taken[idx[k]] = true end
+			end
+			for k = 1, getn(ts) do
+				local t = ts[k]
+				local text = nil
+				if idx[k] then
+					local o = e.objs[idx[k]]
+					if not o.done then text = o.text end
+				else
+					-- nom traduit autrement sur le serveur : les objectifs du meme genre que rien d'autre ne designe
+					for j = 1, getn(e.objs) do
+						local o = e.objs[j]
+						if o.typ == t.typ and not o.done and not taken[j] then text = text and (text .. " / " .. o.text) or o.text end
+					end
+				end
+				if text then
+					for n = 1, getn(t.ids) do putTarget(t.ids[n], e.title, text) end
+					for n = 1, getn(t.who) do putTarget(t.who[n], e.title, text) end
+				end
+			end
+		end
+	end
+end
+
+-- Numero du monstre lu dans son identifiant (SuperWoW : "0xF130" + numero sur 6 chiffres hexadecimaux), ou nil
+function M.GuidId(guid)
+	if type(guid) ~= "string" or string.sub(guid, 1, 6) ~= "0xF130" then return nil end
+	return tonumber(string.sub(guid, 7, 12), 16)
+end
+
+-- Objectif de tes quetes qui vise ce monstre (nom de l'unite survolee, identifiant SuperWoW s'il est connu) : { title, text, next } ou nil.
+-- D'abord les donnees du Codex (monstres a tuer et butins a ramasser), sinon le texte du journal : un objectif
+-- "Vermine kobold tue : 2/10" vise "Vermine kobold". Les objectifs deja remplis sont ignores.
 M.MARK_TEX = "Interface\\GossipFrame\\AvailableQuestIcon"
 M.uoCache, M.uoVer = {}, -1
-function M.UnitObjective(name)
+function M.UnitObjective(name, guid)
 	if not M.on or type(name) ~= "string" or name == "" then return nil end
 	if M.uoVer ~= M.ver then M.uoCache, M.uoVer = {}, M.ver end
-	local c = M.uoCache[name]
+	local id = M.GuidId(guid)
+	local key = id or name
+	local c = M.uoCache[key]
 	if c ~= nil then return c or nil end
-	local r = M.UnitObjectiveScan(name)
-	M.uoCache[name] = r or false
+	if M.tgVer ~= M.ver then M.BuildTargets() end
+	local r = (id and M.tg[id]) or M.tg[foldName(name)] or M.UnitObjectiveScan(name)
+	M.uoCache[key] = r or false
 	return r
 end
 
@@ -836,6 +997,7 @@ M.mpins = {}
 
 -- Zones (numero de zone des donnees = numero de zone pfQuest) : { largeur, hauteur } en yards
 M.YARDS = {
+	[5581]={3241,2157}, [5602]={5387,3584}, [5642]={7856,5241},
 	[0]={35200,23467}, [1]={4925,3283}, [3]={2488,1658}, [4]={3350,2233}, [8]={2294,1529}, [10]={2700,1800}, [11]={4135,2756}, [12]={3471,2315},
 	[14]={5288,3525}, [15]={5250,3500}, [16]={5071,3381}, [17]={10133,6756}, [25]={712,469}, [28]={4300,2867}, [33]={6381,4254}, [36]={2800,1867},
 	[38]={2758,1840}, [40]={3500,2333}, [41]={2500,1667}, [44]={2171,1448}, [45]={3600,2400}, [46]={2929,1952}, [47]={3850,2567}, [51]={2231,1488},

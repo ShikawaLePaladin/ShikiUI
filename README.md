@@ -1,11 +1,11 @@
 # ShikiUI
 
-**A complete interface suite for WoW 1.12 (Turtle WoW / OctoWoW), built from scratch** — and the optional data packages that power its Codex and quest tools.
+**A complete interface suite for WoW 1.12 (Turtle WoW / OctoWoW), built from scratch** — with its Codex and quest tools, in a single folder.
 
 English · [Français](README.fr.md)
 
-ShikiUI is **one addon plus four generated data addons**, released together as a single zip. The UI works on its own; the data packages
-unlock the **Codex** (dungeon loot, sets, reputations, quests, monsters) and the **quest tools** (map pins, minimap pins, direction arrow).
+ShikiUI is **one addon in one folder**. Since version 1.4.0 it also contains the data behind the **Codex** (dungeon loot, sets, reputations, quests, monsters)
+and the **quest tools** (map pins, minimap pins, direction arrow): nothing else to install.
 Native French and English (works with a French or an English client), themed styles, Simple/Expert menu, raid mode.
 Quality of life: quest guide for your level and zone (`/sui guide`), loot source on item tooltips, flight timer, profession memory across characters.
 
@@ -25,52 +25,36 @@ You look something up, and the Codex shows it *and* puts it on your map:
 - *"Where do I find this monster?"* — search by name, see its levels and pin its spawn points.
 - *"Where is the nearest vendor, mailbox or flight master?"* — place pins for vendors, mailboxes, flight masters, herbs, ore and trainers.
 
-Because that data is big, it is **not inside ShikiUI**: it ships as four separate *ShikiCodexData* addons that load only when you open the Codex
-or a map. That is why ShikiUI is a **suite of packages** — the interface on one side, the Codex data on the other, installed together from one zip.
+That data is big, so it is stored in `ShikiUI\Codex` as plain text and only built when you open the Codex or a map.
 
-## The packages
+## What is in the folder
 
-```
-                     ┌────────────────────────────┐
-                     │          ShikiUI           │  the interface: 51 modules, /sui menu,
-                     │        (required)          │  quest tracker, Codex window
-                     └─────────────┬──────────────┘
-          loaded on demand, only when the Codex or a map needs them
-        ┌───────────────┬──────────┴──────────┬────────────────┐
-┌───────┴───────┐ ┌─────┴──────────┐ ┌────────┴───────┐ ┌──────┴────────┐
-│ShikiCodexData │ │…Data_Quests    │ │…Data_Places    │ │…Data_Mobs     │
-│ loot, sets,   │ │ quests, pins,  │ │ vendors, mail- │ │ monsters,     │
-│ reputations,  │ │ arrow          │ │ boxes, flight  │ │ levels, spawn │
-│ attunements   │ │                │ │ masters, herbs │ │ points, loot  │
-└───────────────┘ └────────────────┘ └────────────────┘ └───────────────┘
-```
+| Folder | What it is | Licence |
+|---|---|---|
+| `ShikiUI` | The interface: menu, modules, quest tracker, Codex window | MIT |
+| `ShikiUI/Codex/Data` | Dungeon and raid loot, set pages, reputations, attunements, professions, item names | GPL v2 (derived from Atlas-CFM) |
+| `ShikiUI/Codex/Quests` | Quest titles, levels, NPCs, map and minimap pin coordinates | GPL v2 (derived from Atlas-CFM) + MIT (pfQuest) |
+| `ShikiUI/Codex/Places` | Useful places: vendors, mailboxes, flight masters, herbs, ore, trainers… | MIT (pfQuest) |
+| `ShikiUI/Codex/Mobs` | Monsters: names, levels, map points, who drops what | MIT (pfQuest) |
 
-| Folder | What it is | Needed for | Licence |
-|---|---|---|---|
-| `ShikiUI` | The interface: menu, modules, quest tracker, Codex window | everything | MIT |
-| `ShikiCodexData` | Dungeon and raid loot, set pages, reputations, attunements, item names | Codex tabs *Dungeons / Sets / Reputations* | GPL v2 (derived from Atlas-CFM) |
-| `ShikiCodexData_Quests` | Quest titles, levels, NPCs, map and minimap pin coordinates | quests in the Codex, "!" / "?" pins, direction arrow | GPL v2 (derived from Atlas-CFM) + MIT (pfQuest) |
-| `ShikiCodexData_Places` | Useful places: vendors, mailboxes, flight masters, herbs, ore, trainers… | place pins on the maps | MIT (pfQuest) |
-| `ShikiCodexData_Mobs` | Monsters: names, levels, map points, who drops what | monster search in the Codex (pins on maps) | MIT (pfQuest) |
-
-The four `ShikiCodexData*` folders are **generated data**, never edited by hand (`tools/build_codex_data.js`, `tools/build_places.js`,
-`tools/build_mobs.js`), and **load on demand**: they cost no memory or load time until you open the Codex or a map. Without them ShikiUI works
-normally, but the Codex and the quest pins stay empty. All five share the same version number. Sources and credits: Atlas-CFM,
-pfQuest and pfQuest-octo-plus — see each folder's `NOTICE.txt`.
+The files in `ShikiUI/Codex` are **generated data**, never edited by hand. Sources and credits: Atlas-CFM, pfQuest and pfQuest-octo-plus —
+see each folder's `NOTICE.txt`.
 
 ## Install
 
-**Manual** — download `ShikiUI-vX.Y.Z.zip` from the [latest release](https://github.com/ShikawaLePaladin/ShikiUI/releases/latest), extract it into
-`Interface\AddOns\` (the **five folders** sit at the root of the zip) and restart the game (new addons need a full restart the first time; `/reload`
-is enough afterwards).
+**OctoLauncher** — add `https://github.com/ShikawaLePaladin/ShikiUI`. That is all: the Codex is included, and the launcher offers updates.
 
-**OctoLauncher** — add `https://github.com/ShikawaLePaladin/ShikiUI` (installs `ShikiUI`), then the data packages through their branches:
-`…/ShikiUI/tree/codexdata`, `…/tree/codexdata-quests`, `…/tree/codexdata-places`, `…/tree/codexdata-mobs`.
-If your launcher does not handle branches, take the folders from the release zip.
+**Manual** — download [the zip of the `launcher` branch](https://github.com/ShikawaLePaladin/ShikiUI/archive/refs/heads/launcher.zip), extract it, rename the
+`ShikiUI-launcher` folder to `ShikiUI` and put it in `Interface\AddOns\`.
+
+Either way, **restart the game completely** after installing or moving to 1.4.0.
+
+**Coming from 1.3 or older?** The `ShikiCodexData`, `ShikiCodexData_Quests`, `ShikiCodexData_Places` and `ShikiCodexData_Mobs` folders are no longer used:
+you can delete them. Your settings are kept.
 
 Main command: **`/sui`** (menu, first-run wizard included). Codex: the **Codex** button on the minimap, or `/sui codex`.
 
-## What the Codex packages give you
+## What the Codex gives you
 
 - **Codex window** — search an item, a quest or a monster; browse dungeon and raid loot, sets and reputation rewards.
 - **Quest tracker** — your quest log on screen with a small arrow button per quest; the **direction arrow** follows the nearest objective
@@ -155,5 +139,5 @@ node tools/build_mobs.js --check          # same for the monster data
 
 ## Licence
 
-The code (`ShikiUI/`, `standalone/`) is MIT — see `LICENSE`. Each data folder carries its own `NOTICE.txt` (and `LICENSE` where GPL v2
-applies); the data packages are separate works and do not change the licence of the UI code.
+The code (`ShikiUI/`, `standalone/`) is MIT — see `LICENSE`. Each data folder in `ShikiUI/Codex/` carries its own `NOTICE.txt` (and `LICENSE` where GPL v2
+applies); that data is a separate work and does not change the licence of the UI code.

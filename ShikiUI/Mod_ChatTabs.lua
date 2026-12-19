@@ -680,6 +680,7 @@ function M.Create(name, presetId)
 	if not ok then return nil, key end
 	local fn = getglobal("FCF_OpenNewWindow")
 	if type(fn) ~= "function" then return nil, "msg.chattabs.noapi" end
+	if M.FreeSlots() < 1 then return nil, "msg.chattabs.full" end      -- le client n'ouvrirait rien
 	local before = {}
 	local list = M.Ordered()
 	local base = {}

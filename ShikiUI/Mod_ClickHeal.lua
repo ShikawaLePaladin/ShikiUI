@@ -77,7 +77,7 @@ local PLAIN = { ["\195\160"] = "a", ["\195\162"] = "a", ["\195\164"] = "a", ["\1
 	["\195\150"] = "o", ["\195\153"] = "u", ["\195\156"] = "u", ["\195\128"] = "a", ["\195\130"] = "a", ["\195\132"] = "a",
 	["\195\147"] = "o", ["\195\155"] = "u", ["\195\132"] = "a" }
 local function fold(s)
-	local out = slower(s)
+	local out = sgsub(slower(s), "\194\160", " ")          -- espace insecable ("Mot de pouvoir : ...")
 	out = sgsub(out, "[\195\197][\128-\191]", function(seq) return PLAIN[seq] or seq end)
 	return out
 end
@@ -87,6 +87,14 @@ end
 M.FRKEY = {}
 for _, cls in pairs(FRNAMES) do
 	for fr, en in pairs(cls) do M.FRKEY[fold(fr)] = en end
+end
+-- Les noms reels du client francais l'emportent : "Purification" = Purify (Cleanse = "Epuration"), "Renaissance" = Rebirth
+-- (Renew = "R\195\169novation").
+for _, cls in pairs(FRNAMES) do
+	for _, en in pairs(cls) do
+		local real = SUI.Api.SPELLFR[en]
+		if real then M.FRKEY[fold(real)] = en end
+	end
 end
 
 -- Turtle / octowow (base du serveur verifiee) : les sorts s'appellent "Hand of Protection / Sacrifice / Freedom" (les "Blessing of ..."
@@ -629,6 +637,7 @@ function M.ManaCost(name)
 				local t = fs and fs:GetText()
 				if t then
 					local _, _, v = sfind(t, "(%d+)%s+[Mm]ana")
+					if not v then _, _, v = sfind(SUI.Api.Fold(t), "^mana:(%d+)") end      -- "Mana : 35" (client francais)
 					if v then c = tonumber(v) break end
 				end
 			end

@@ -1736,6 +1736,11 @@ function M.NRows()
 end
 
 -- Taille de la fenetre et position des rangees selon les reglages (aspect, nombre de lignes, echelle).
+-- Echelle de la fenetre et de ses panneaux : reglage du module x echelle generale (la meme que pose le Layout)
+function M.WinScale()
+	return (C.Get("finder.scale") or 1) * (C.Get("ui.scale") or 1)
+end
+
 function M.ApplyLook()
 	local f = M.win
 	if not f then return end
@@ -1762,7 +1767,7 @@ function M.ApplyLook()
 	f.foot:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -86 - nr * rh - 6)
 	f.bPost:ClearAllPoints()
 	f.bPost:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 8, 8)
-	local sc = C.Get("finder.scale") or 1
+	local sc = M.WinScale()
 	f:SetScale(sc)
 	if M.postwin then M.postwin:SetScale(sc) end
 	if M.lw1 then M.lw1:SetScale(sc) end
@@ -2014,7 +2019,7 @@ function M.OpenPicker(mode, anchor)
 	if not M.lw1 then
 		M.lw1 = M.NewList("ShikiUI_FinderPicker", L("mod.finder.picker.title"), 300, 12)
 		M.pickOrder = {}
-		M.lw1:SetScale(C.Get("finder.scale") or 1)
+		M.lw1:SetScale(M.WinScale())
 	end
 	local lw = M.lw1
 	if lw:IsShown() and lw.mode == mode then
@@ -2055,7 +2060,7 @@ end
 function M.OpenAlerts()
 	if not M.lw2 then
 		M.lw2 = M.NewList("ShikiUI_FinderAlerts", L("mod.finder.alerts.title"), 380, 8)
-		M.lw2:SetScale(C.Get("finder.scale") or 1)
+		M.lw2:SetScale(M.WinScale())
 		-- bouton "creer une alerte avec les filtres actuels"
 		local b = mkBtn(M.lw2, M.lw2, L("mod.finder.alerts.add"), 200, 18, function() M.AlertFromFilters() end,
 			"mod.finder.alerts.add.t", "mod.finder.alerts.add.d", "mod.finder.alerts.add.e", 4)
@@ -2128,7 +2133,7 @@ end
 function M.OpenIgnores()
 	if not M.lw3 then
 		M.lw3 = M.NewList("ShikiUI_FinderIgnores", L("mod.finder.ignores.title"), 300, 8)
-		M.lw3:SetScale(C.Get("finder.scale") or 1)
+		M.lw3:SetScale(M.WinScale())
 		M.names = {}
 	end
 	local lw = M.lw3
@@ -2170,7 +2175,7 @@ function M.ToggleHelp()
 		h.body:SetWidth(360)
 		h:SetScript("OnShow", function() M.SyncLevels(this) end)
 		M.helpwin = h
-		h:SetScale(C.Get("finder.scale") or 1)
+		h:SetScale(M.WinScale())
 	end
 	local h = M.helpwin
 	if h:IsShown() then
@@ -2318,6 +2323,11 @@ function M.BuildWindow()
 		SUI.Mover.Register("finder.win", f, { label = L("mod.finder.mover"), point = "CENTER", x = 0, y = 20, scale = false })
 	else
 		SUI.Layout.Register(f, "finder.win", "CENTER", 0, 20)
+	end
+	local it = SUI.Layout.items["finder.win"]
+	if it then
+		it.mul = function() return C.Get("finder.scale") or 1 end
+		SUI.Layout.Apply("finder.win")
 	end
 	tinsert(UISpecialFrames, "ShikiUI_FinderWin")
 	-- Glisser la fenetre a la souris (zone vide ou barre de titre) sans deverrouiller le Mover : la position est memorisee via le Mover.
@@ -2867,7 +2877,7 @@ function M.BuildPost()
 		if M.lw1 and M.lw1.mode == "post" then M.lw1:Hide() end
 		M.Sync()
 	end)
-	p:SetScale(C.Get("finder.scale") or 1)
+	p:SetScale(M.WinScale())
 	return p
 end
 

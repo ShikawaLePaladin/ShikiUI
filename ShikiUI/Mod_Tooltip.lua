@@ -147,7 +147,7 @@ function M.HasLevelLine()
 	for i = 2, GameTooltip:NumLines() do
 		local fs = getglobal("GameTooltipTextLeft" .. i)
 		local s = fs and fs:GetText()
-		if s and strfind(s, "^Item Level") then return true end
+		if s and (strfind(s, "^Item Level") or strfind(s, "^Niveau d.-objet")) then return true end
 	end
 	return false
 end
@@ -395,9 +395,11 @@ function M.DecorateUnit(unit)
 		if id then GameTooltip:AddLine(L("msg.tooltip.npcid", id), T.c.dim[1], T.c.dim[2], T.c.dim[3]) end
 	end
 	if cfg.questmob and not UnitIsPlayer(unit) and SUI.QuestTrack and SUI.QuestTrack.UnitObjective then
-		local q = SUI.QuestTrack.UnitObjective(UnitName(unit))
-		if q then
+		local _, guid = UnitExists(unit)
+		local q = SUI.QuestTrack.UnitObjective(UnitName(unit), guid)
+		while q do
 			GameTooltip:AddLine(L("msg.tooltip.questmob", q.title, q.text), T.c.good[1], T.c.good[2], T.c.good[3])
+			q = q.next
 		end
 	end
 	M.UpdateHp()

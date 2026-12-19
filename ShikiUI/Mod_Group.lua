@@ -194,6 +194,7 @@ function E.ScanCures()
 	for i = 1, 1000 do
 		local name = gn(i, book)
 		if not name then break end
+		name = SUI.Api.SpellEN(name)          -- tables en anglais, grimoire dans la langue du client
 		local types = E.CURES[name]
 		if types then
 			for ty in pairs(types) do E.cure[ty] = true end
@@ -221,13 +222,14 @@ function E.RebuildHotList()
 		for k = 1, n do
 			local _, _, nm, d = sfind(tmp[k], "^(.-)%s*:%s*(%d+)$")
 			if not nm then nm, d = tmp[k], 15 end
+			nm = SUI.Api.SpellEN(nm)
 			if nm ~= "" then
 				E.HOTS[nm] = tonumber(d) or 15
 				if not E.hotEnd[nm] then E.hotEnd[nm] = {} end
 			end
 		end
 		n = E.ParseList(cfg.hotoff, tmp)
-		for k = 1, n do E.hotOff[tmp[k]] = true end
+		for k = 1, n do E.hotOff[SUI.Api.SpellEN(tmp[k])] = true end
 	end
 	for k = getn(tmp), 1, -1 do tmp[k] = nil end
 end
@@ -1646,7 +1648,7 @@ local function spellName(id)
 	local si = getglobal("SpellInfo")
 	if type(si) ~= "function" then return nil end
 	local ok, n = pcall(si, id)
-	nm = (ok and type(n) == "string") and n or false
+	nm = (ok and type(n) == "string") and SUI.Api.SpellEN(n) or false
 	if E.idN < 400 then
 		E.idN = E.idN + 1
 		E.idName[id] = nm
@@ -1734,6 +1736,8 @@ E.INC_EV = { "SPELLCAST_START", "SPELLCAST_STOP", "SPELLCAST_FAILED", "SPELLCAST
 function E.HealKey(name)
 	if not name then return nil end
 	if E.HEALS[name] then return name end
+	local en = SUI.Api.SpellEN(name)
+	if E.HEALS[en] then return en end
 	return E.HEALALIAS[name]
 end
 

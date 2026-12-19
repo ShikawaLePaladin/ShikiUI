@@ -866,7 +866,7 @@ end
 function M.OnAuto(ev, a1, a2, a3, a4)
 	if not M.on then return end
 	local hit = tonumber(a4) or 0
-	local crit = (floor(hit / 2) - 2 * floor(hit / 4)) == 1       -- bit 0x2 (suppose pour les coups de melee, comme OctoMeter)
+	local crit = (floor(hit / 128) - 2 * floor(hit / 256)) == 1   -- bit 0x80 = critique (0x2 = "cible touchee", present sur presque tous les coups)
 	M.NpDamage(a1, a2, M.lblMelee, tonumber(a3), crit)
 end
 
@@ -1004,7 +1004,8 @@ function M.OnCastEvent(ev, caster, target, etype, spell)
 		M.castUntil[caster] = nil
 		local name = M.SpellName(spell)
 		if not name then return end
-		if M.KICKS[name] and target and target ~= EMPTY then
+		local en = SUI.Api.SpellEN(name)          -- tables en anglais, "name" reste le nom affiche
+		if M.KICKS[en] and target and target ~= EMPTY then
 			local who = UnitName(caster)
 			if who and M.cls[who] then
 				if M.kickT[target] == nil then M.guidN = M.guidN + 1 end
@@ -1013,13 +1014,13 @@ function M.OnCastEvent(ev, caster, target, etype, spell)
 				M.kickAbl[target] = name
 				M.TryInterrupt(target, now)
 			end
-		elseif M.DISPELS[name] and M.cfg.dispels and not M.np then
+		elseif M.DISPELS[en] and M.cfg.dispels and not M.np then
 			local who = UnitName(caster)
 			local n, cls = nil, nil
 			if who then n, cls = M.Resolve(who) end
 			if n then
 				M.Credit("dispels", n, cls, name, 1, 0)
-				if M.CURSES[name] then M.Credit("decurse", n, cls, name, 1, 0) end
+				if M.CURSES[en] then M.Credit("decurse", n, cls, name, 1, 0) end
 			end
 		end
 	end
@@ -2600,6 +2601,12 @@ function M.Tick()
 	M.CleanGuids()
 	M.UpdateVisibility()
 	M.CheckLevels()
+	-- vue "menace" : ses donnees changent sans nouveau coup enregistre ici (paquet du serveur, changement de cible)
+	local th = M.threatClient and SUI.Threat
+	if th and th.ver ~= M.threatVer then
+		M.threatVer = th.ver
+		M.forcePaint = true
+	end
 	if M.forcePaint or M.ver ~= M.paintedVer then M.Paint() end
 end
 

@@ -108,6 +108,8 @@ function M.Build()
 	if f.SetClampedToScreen then f:SetClampedToScreen(true) end   -- une position enregistree hors ecran (autre echelle) ne doit pas la perdre
 	M.win = f
 	SUI.Mover.Register("datatext.win", f, { label = L("mod.datatext.title"), point = "BOTTOMLEFT", x = 220, y = 6, scale = true })
+	local it = SUI.Layout.items["datatext.win"]
+	if it then it.mul = function() return (cfg.scale or 100) / 100 end end
 	M.built = true
 	M.ApplyOptions()
 end
@@ -131,10 +133,8 @@ end
 function M.ApplyOptions()
 	if not M.win then return end
 	M.ReadConfig()
-	-- scale (70-160) : applique au cadre ; la compensation d'echelle du Mover garde la place
-	if M.win.SetScale then
-		M.win:SetScale((cfg.scale or 100) / 100)
-	end
+	-- scale (70-160) : combine a l'echelle generale et a celle du Mover (it.mul, pose dans Build)
+	SUI.Layout.Apply("datatext.win")
 	-- cellules creees une fois par bloc (pool) : on montre les actives dans l'ordre de BLOCKS
 	local x = 0
 	local wide = 0
@@ -158,7 +158,7 @@ function M.ApplyOptions()
 					if k == "durab" and ToggleCharacter then ToggleCharacter("PaperDollFrame") end
 					if k == "meters" and SUI.Meter and SUI.Meter.ToggleAll then SUI.Meter.ToggleAll() end
 					if k == "xp" and ToggleCharacter then ToggleCharacter("PaperDollFrame") end
-					if k == "fps" and SUI.Perf and SUI.Perf.SetProfile then SUI.Perf.SetProfile(not SUI.Perf.profile) end
+					if k == "fps" and SUI.Perf and SUI.Perf.SetProfile then SUI.Perf.SetProfile(not SUI.profile) end
 				end)
 				M.btns[e.key] = btn
 			end

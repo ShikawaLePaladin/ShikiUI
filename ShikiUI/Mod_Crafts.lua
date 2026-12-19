@@ -105,12 +105,37 @@ function M.Who(skill, recipe)
 	return known, missing
 end
 
+-- Metier d'une recette sans sous-type : un personnage connu l'a apprise, sinon la ligne "Couture (200) requis" de l'infobulle
+function M.TipSkill(recipe)
+	local store = M.Store()
+	for _, skills in pairs(store) do
+		for skill, e in pairs(skills) do
+			if e.m[recipe] then return skill end
+		end
+	end
+	local n = GameTooltip:NumLines() or 0
+	for i = 2, n do
+		local fs = getglobal("GameTooltipTextLeft" .. i)
+		local t = fs and fs:GetText()
+		if t and sfind(t, "%(%d+%)") then
+			for _, skills in pairs(store) do
+				for skill in pairs(skills) do
+					if sfind(t, skill, 1, true) then return skill end
+				end
+			end
+		end
+	end
+	return nil
+end
+
 function M.AddTip(id, link)
 	if not M.on or not C.Get("crafts.tip") or not GetItemInfo or not id then return end
 	-- 1.12 : nom, lien, qualite, niveau requis, type, sous-type : le sous-type d'une recette porte le nom du metier
 	local name, _, _, _, _, sub = GetItemInfo(id)
 	local recipe = M.RecipeName(name)
-	if not recipe or not sub then return end
+	if not recipe then return end
+	if not sub or sub == "" then sub = M.TipSkill(recipe) end       -- client francais : le sous-type des recettes est vide
+	if not sub then return end
 	local known, missing = M.Who(sub, recipe)
 	if getn(known) > 0 then
 		local c = T.c.good

@@ -107,6 +107,7 @@ function M.Register(id, frame, opts)
 	if opts.scale ~= nil then rec.scaleOk = opts.scale and true or false end
 	if opts.preview then rec.preview = opts.preview end
 	if opts.ghost then rec.ghost = opts.ghost end
+	if opts.minh then rec.minh = opts.minh end
 	if opts.sync then rec.sync = opts.sync end
 	if opts.apply then rec.apply = opts.apply end
 	if opts.always ~= nil then rec.always = opts.always and true or false end
@@ -144,7 +145,7 @@ function M.FrameLB(rec)
 	local l, b = f:GetLeft(), f:GetBottom()
 	if l and b then return l * sc, b * sc, sc end
 	local sl, sb = C.GetPos(Layout.ReadKey(rec.id))
-	if sl then return sl * sc, sb * sc, sc end   -- meme convention que la branche ci-dessus (coordonees a l'echelle du cadre)
+	if sl then return sl, sb, sc end             -- position enregistree : deja en unites UIParent (voir Layout.Apply)
 	local it = Layout.items[rec.id]
 	if not it then return nil end
 	local ax, ay = M.AnchorFrac(it.point)
@@ -189,7 +190,8 @@ function M.RectSize(rec)
 		if h > M.GHOSTH then h = M.GHOSTH end
 	end
 	if w < M.MINW then w = M.MINW end
-	if h < M.MINH then h = M.MINH end
+	local mh = rec.minh or M.MINH          -- barre tres fine : poignee plus basse, sinon elle sort de l'ecran en bas
+	if h < mh then h = mh end
 	return w, h, fw, fh
 end
 
@@ -238,6 +240,13 @@ function M.Move(rec, nl, nb)
 	local sc = f:GetScale() or 1
 	f:ClearAllPoints()
 	f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", nl / sc, nb / sc)
+	-- reglage propre au cadre, a refaire apres chaque placement (ex. : second ancre d'une barre pleine largeur) : le cadre glisse
+	-- deja avec l'aspect qu'il aura une fois pose
+	local it = Layout.items[rec.id]
+	if it and it.onApply then
+		local ok, err = pcall(it.onApply, f, it)
+		if not ok then SUI.Report("mover move " .. tostring(rec.id), err) end
+	end
 end
 
 -- Deplacement rapide, SANS entrer dans le mode deplacement : cliquer-glisser sur le cadre (ou sur ses boutons) le deplace, la position est
@@ -622,7 +631,7 @@ end
 
 function M.GripApply(g)
 	local rec = g.rec
-	rec.frame:SetScale(g.s)
+	rec.frame:SetScale(g.s * g.base)          -- echelle reelle = echelle du Mover x echelle generale x echelle du module
 	g.nb = g.top - g.fh0 * g.s / g.s0
 	M.Move(rec, g.l, g.nb)
 	M.Refresh(rec)
@@ -642,7 +651,9 @@ function M.GripTick()
 		return
 	end
 	local cx, cy = M.Cursor()
-	local ratio = ((cx - g.l) / g.w + (g.top - cy) / g.hh) / 2
+	-- Chemin parcouru depuis le clic, projete sur la diagonale : pas de saut au depart, et une barre longue et fine ne s'emballe plus
+	-- (l'ancienne moyenne largeur / hauteur doublait la taille pour quelques pixels vers le bas).
+	local ratio = 1 + ((cx - g.cx0) * g.w + (g.cy0 - cy) * g.hh) / (g.w * g.w + g.hh * g.hh)
 	local s = M.ClampScale(g.s0 * ratio, IsShiftKeyDown())
 	if s ~= g.s then
 		g.s = s
@@ -659,10 +670,12 @@ function M.GripDown()
 	if not l0 then return end
 	local w, hh, fw, fh = M.RectSize(rec)
 	local s0 = M.ScaleOf(rec)
+	local cx0, cy0 = M.Cursor()
 	M.ClosePropose()
 	M.CloseCtx()
 	M.Select(rec, true)
-	M.rz = { grip = grip, rec = rec, l = l0, w = w, hh = hh, fw0 = fw, fh0 = fh, top = b0 + fh, s0 = s0, s = s0, nb = b0 }
+	M.rz = { grip = grip, rec = rec, l = l0, w = w, hh = hh, fw0 = fw, fh0 = fh, top = b0 + fh, s0 = s0, s = s0, nb = b0,
+		cx0 = cx0, cy0 = cy0, base = (rec.frame:GetScale() or 1) / s0 }
 	grip:SetScript("OnUpdate", M.GripTick)
 end
 

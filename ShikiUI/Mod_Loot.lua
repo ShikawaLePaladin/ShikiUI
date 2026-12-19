@@ -661,21 +661,6 @@ local function lookBar(bar, h)
 	if SUI.Look then SUI.Look.ApplyBar(bar, "loot", { height = h, segments = 10 }) end
 end
 
--- Dimensions de la fenetre de jets : largeur selon les 6 colonnes, hauteur selon les lignes affichees.
-local COLW, COLGAP = 74, 6
-function M.WinW()
-	return 10 + 74 + getn(M.BLESS) * (COLW + COLGAP) + 10
-end
-function M.WinH()
-	local vis = 0
-	for i = 1, MAXROWS do
-		local row = M.frame and M.frame.rows and M.frame.rows[i]
-		if row and row.IsShown and row:IsShown() then vis = vis + 1 end
-	end
-	if vis < 3 then vis = 3 end
-	return 46 + vis * 15 + (C.Get("loot.buttons") and 26 or 4)
-end
-
 function M.Build()
 	if M.frame then return end
 	local f = T.Panel(UIParent, 280, 220)
