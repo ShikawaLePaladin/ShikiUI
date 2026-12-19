@@ -511,7 +511,7 @@ end
 -- ---------------------------------------------------------------- choix de ce qui est affiche (carte et minicarte)
 -- Une fenetre de cases a cocher, une ligne par famille (icone, nom, case Carte, case Mini). Deux exemplaires : sur la carte du monde (bouton Filtres en haut
 -- a droite de la carte) et sous la minicarte (petit bouton). Les cases lisent et ecrivent les memes options que le menu ; aucune minuterie.
-M.FROW = 22
+M.FROW = 20
 M.FW = 280
 M.panels = {}
 M.fbtn = {}
@@ -521,6 +521,8 @@ function M.FilterRows()
 	local rows = {}
 	tinsert(rows, { head = "msg.places.f.quests" })
 	tinsert(rows, { file = "available_c", label = "msg.places.f.givers", map = "questtrack.givers", mini = "questtrack.minigivers" })
+	tinsert(rows, { file = "available_c", tint = T.c.warn, label = "msg.places.f.high", map = "questtrack.showhigh", mini = "questtrack.minihigh" })
+	tinsert(rows, { file = "available_c", tint = T.c.dim, label = "msg.places.f.low", map = "questtrack.showlow", mini = "questtrack.minilow" })
 	tinsert(rows, { file = "cluster_mob", label = "msg.places.f.objectives", map = "questtrack.pins", mini = "questtrack.mini" })
 	tinsert(rows, { head = "msg.places.f.places" })
 	for i = 1, getn(M.KINDS) do
@@ -750,6 +752,7 @@ function M.FilterBuild(where)
 			if r.kind then path, tc = M.IconOf(r.kind, nil) else path = dir .. r.file end
 			ic:SetTexture(path)
 			if tc then ic:SetTexCoord(tc[1], tc[2], tc[3], tc[4]) end
+			if r.tint then ic:SetVertexColor(r.tint[1], r.tint[2], r.tint[3]) end
 			local t = T.Text(f, 11, T.c.text, "LEFT")
 			t:SetPoint("TOPLEFT", f, "TOPLEFT", 36, y - 2)
 			t:SetText(L(r.label))

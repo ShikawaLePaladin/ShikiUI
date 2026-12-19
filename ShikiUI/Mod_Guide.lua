@@ -295,7 +295,7 @@ function M.Suggest()
 	local px, py = M.PlayerPos()
 	local zone = M.ZoneId()
 	local level = glob("UnitLevel") and UnitLevel("player") or 1
-	local list = M.Compute(qd, { level = level, race = race, cls = cls, side = side, zone = zone, log = M.log or {}, done = M.Done(), px = px, py = py })
+	local list = M.Compute(qd, { level = level, race = race, cls = cls, side = side, zone = zone, log = M.log or {}, done = (SUI.QuestTrack and SUI.QuestTrack.DoneSet and SUI.QuestTrack.DoneSet()) or M.Done(), px = px, py = py })
 	for i = 1, getn(list) do
 		local e = list[i]
 		local st = M.NearestStart(e.id, zone, px, py)
