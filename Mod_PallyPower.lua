@@ -557,8 +557,9 @@ end
 
 -- Nom complet du sort pour une unite : single = 10 min ; rang adapte au niveau.
 -- Renvoie aussi le booleen "simple" reellement utilise.
--- La Salut superieure touche TOUTE la classe : interdite si un membre de la classe est tank ou n'a pas la Salut chez moi
--- (case videe a la main). Les autres la recoivent alors en 10 min.
+-- La Salut superieure touche TOUTE la classe. Elle reste en 30 min si chaque membre de la classe, soit a la Salut chez moi
+-- (hors tank), soit recoit de moi une AUTRE benediction de 10 min : posee en 2e passe, elle remplace la Salut sur lui (un paladin
+-- = une benediction par cible). Sinon (tank ou joueur sans rien de moi) : Salut en 10 min pour la classe, comme avant.
 function M.GreaterOK(b, unit)
 	if b ~= "salvation" or not unit then return true end
 	local file
@@ -570,7 +571,14 @@ function M.GreaterOK(b, unit)
 		local r = M.roster[i]
 		if r.file == file then
 			local a = M.assign and M.assign[r.name]
-			if M.IsTank(r.name) or not (a and a.salvation) then return false end
+			local ok = a and a.salvation and not M.IsTank(r.name)
+			if not ok and a then
+				for j = 1, getn(M.BLESS) do
+					local o = M.BLESS[j]
+					if o ~= "salvation" and M.IsSingle(a, o) and M.Knows(o) then ok = true end
+				end
+			end
+			if not ok then return false end
 		end
 	end
 	return true
