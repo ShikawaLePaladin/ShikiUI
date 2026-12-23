@@ -77,14 +77,14 @@ M.CLASSDEF = {
 	MAGE = { wisdom = true }, WARLOCK = { wisdom = true }, PRIEST = { wisdom = true },
 	DRUID = { wisdom = true }, SHAMAN = { wisdom = true }, PALADIN = { wisdom = true },
 }
-M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of Crusader" }
+M.JUDGES = { none = EMPTY, light = "Judgement of Light", wisdom = "Judgement of Wisdom", crusader = "Judgement of the Crusader" }
 M.GREATERPFX = "Greater "
 -- Noms FR (client frFR depuis OctoWow) : incantations, jugements et lecture d'infobulle selon la langue du jeu.
 -- Sequences d'echappement ASCII : \195\169 = e accentue, etc. (comparaisons faites en plie, voir fold plus bas).
 M.SPELLS_FR = { kings = "Ben\195\169diction des Rois", wisdom = "Ben\195\169diction de Sagesse", might = "Ben\195\169diction de Puissance",
-	salvation = "Ben\195\169diction de Salut", light = "Ben\195\169diction de Lumi\195\168re", sanctuary = "Ben\195\169diction de Sanctuaire" }
+	salvation = "Ben\195\169diction de Salut", light = "Ben\195\169diction de Lumi\195\168re", sanctuary = "B\195\169n\195\169diction du sanctuaire" }
 M.GREATER_FR = "Ben\195\169diction sup\195\169rieure "
-M.SPELLS_GFR = { kings = "Ben\195\169diction sup\195\169rieure des Rois", wisdom = "Ben\195\169diction sup\195\169rieure de Sagesse", might = "Ben\195\169diction sup\195\169rieure de Puissance", salvation = "Ben\195\169diction sup\195\169rieure de Salut", light = "Ben\195\169diction sup\195\169rieure de Lumi\195\168re", sanctuary = "Ben\195\169diction sup\195\169rieure de Sanctuaire" }
+M.SPELLS_GFR = { kings = "B\195\169n\195\169diction des rois sup\195\169rieure", wisdom = "B\195\169n\195\169diction de sagesse sup\195\169rieure", might = "B\195\169n\195\169diction de puissance sup\195\169rieure", salvation = "B\195\169n\195\169diction de salut sup\195\169rieure", light = "B\195\169n\195\169diction de lumi\195\168re sup\195\169rieure", sanctuary = "B\195\169n\195\169diction du sanctuaire sup\195\169rieure" }
 M.JUDGES_FR = { light = "Jugement de Lumi\195\168re", wisdom = "Jugement de Sagesse", crusader = "Jugement du crois\195\169" }
 M.ROWS = 40
 M.MAXCLASS = 10
@@ -451,7 +451,8 @@ function M.Timers()
 end
 
 -- Apres un lancement : la superieure couvre toute la classe visible. Un paladin = une benediction par joueur.
-function M.Stamp(unit, b, greater)
+-- foreign = pose vue par SuperWoW d'un autre lanceur : seuls les chronos de CETTE benediction sont remis a neuf (rien n'est annule).
+function M.Stamp(unit, b, greater, foreign)
 	if M.demo then return end
 	local file
 	for i = 1, M.nrost do
@@ -463,11 +464,58 @@ function M.Stamp(unit, b, greater)
 	for i = 1, M.nrost do
 		local r = M.roster[i]
 		if r.unit == unit or (greater and r.file == file and (type(vis) ~= "function" or vis(r.unit))) then
-			prev[r.name] = t[r.name] or false
-			t[r.name] = { b = b, e = e }
+			local rec = t[r.name]
+			local a = M.assign and M.assign[r.name]
+			if not foreign or (rec and rec.b == b) or (a and a[b]) then
+				prev[r.name] = rec or false
+				t[r.name] = { b = b, e = e }
+			end
 		end
 	end
-	M.lastStamp = { at = GetTime(), prev = prev }
+	if not foreign then M.lastStamp = { at = GetTime(), prev = prev } end
+end
+
+-- SuperWoW (UNIT_CASTEVENT) : toute benediction reussie sur un membre du groupe remet son chrono a neuf, qu'elle vienne du cycle,
+-- d'un clic a la main, d'une macro ou d'un autre paladin. Sans cela le chrono ne connaissait que les poses du module
+-- (ex. Salut refaite ailleurs : "4 min" affiches alors qu'il en restait 26).
+function M.BlessOfSpell(sid)
+	local si = getglobal("SpellInfo")
+	if type(si) ~= "function" then return nil end
+	local ok, nm, _, tex = pcall(si, sid)
+	if not ok or type(nm) ~= "string" then return nil end
+	local f = fold(nm)
+	if not (sfind(f, "diction", 1, true) or sfind(f, "blessing", 1, true)) then return nil end   -- l'icone des Rois est aussi celle d'Armure du mage
+	for b, en in pairs(M.SPELLS) do
+		if f == fold(M.GREATERPFX .. en) or (M.SPELLS_GFR[b] and f == fold(M.SPELLS_GFR[b])) then return b, true end
+		if f == fold(en) or (M.SPELLS_FR[b] and f == fold(M.SPELLS_FR[b])) then return b, false end
+	end
+	if type(tex) == "string" and M.BOOKICON then
+		local _, _, file = sfind(slower(tex), "([^\\]+)$")
+		for b, icons in pairs(M.BOOKICON) do
+			if file == icons[2] then return b, true end
+			if file == icons[1] then return b, false end
+		end
+	end
+	return nil
+end
+
+function M.OnBlessCast(ev, a1, a2, a3, a4)
+	if a3 ~= "CAST" or not a2 or M.nrost == 0 then return end
+	local sid = tonumber(a4)
+	if not sid then return end
+	local b, greater = M.BlessOfSpell(sid)
+	if not b then return end
+	local unit
+	for i = 1, M.nrost do
+		local ex, g = UnitExists(M.roster[i].unit)
+		if ex and g == a2 then unit = M.roster[i].unit end
+	end
+	if not unit then return end
+	local _, me = UnitExists("player")
+	local mine = me ~= nil and a1 == me
+	M.Stamp(unit, b, greater, not mine)
+	if mine then M.lastStamp = nil end          -- reussite confirmee par le serveur : un echec d'un AUTRE sort juste apres n'annule plus ce chrono
+	if M.mini and M.MiniPaint then M.MiniPaint() end
 end
 
 -- Le serveur a refuse le sort : les chronos d'avant reviennent.
@@ -3388,6 +3436,7 @@ M.CAST_EV = { "SPELLCAST_START", "SPELLCAST_STOP", "SPELLCAST_FAILED", "SPELLCAS
 function M.Enable()
 	M.on = true
 	for i = 1, getn(M.CAST_EV) do SUI.On(M.CAST_EV[i], M.OnCastEv) end
+	if SUI.Api.superwow and getglobal("SpellInfo") then SUI.On("UNIT_CASTEVENT", M.OnBlessCast) end
 	M.LoadAssign()
 	SUI.WhenSafe(M.EnsureTip)
 	SUI.On("RAID_ROSTER_UPDATE", M.OnRoster)
@@ -3417,6 +3466,7 @@ function M.Disable()
 	if M.wtask then SUI.Cancel(M.wtask) M.wtask = nil end
 	M.on = false
 	for i = 1, getn(M.CAST_EV) do SUI.Off(M.CAST_EV[i], M.OnCastEv) end
+	SUI.Off("UNIT_CASTEVENT", M.OnBlessCast)
 	M.busyUntil = nil
 	M.Stop()
 	if M.miniTask then SUI.Cancel(M.miniTask) M.miniTask = nil end
