@@ -138,7 +138,10 @@ E.CFGKEYS = { solo = false, hideinraid = true, pets = false, maxgroup = 8, width
 	deadalpha = 0, offalpha = 0, los = false, losalpha = 0.6, markpos = "topleft", marksize = 0, hotlist = "", hotoff = "",
 	hpcustom = "", deadcolor = "", inccolor = "", autosize = false, scale20 = 0.9, scale25 = 0.8, scale40 = 0.7,
 	-- 6e passe : role / chef place et dimensionne
-	tagpos = "topright", tagsize = 9 }
+	tagpos = "topright", tagsize = 9,
+	-- 7e passe : rien ne se recouvre (fit : grow = le cadre grandit, shrink = les icones retrecissent, off = comme avant),
+	-- abreviation du type sur la grosse icone (dispellabel), voile de dissipation reglable (dispelalpha)
+	fit = "grow", dispellabel = false, dispelalpha = 0.2 }
 
 -- Types de debuff : indice stable (les tables par cadre sont indexees 1..4), ordre de base = E.PRIO_BASE.
 E.TYPES = { "Magic", "Curse", "Poison", "Disease" }
@@ -242,12 +245,15 @@ local function abbrev(n)
 end
 
 -- Texte de vie. pctOnly : unites hostiles (en 1.12 leur vie est un pourcentage, maximum 100).
+E.PCT = {}                   -- "0%".."100%" precalcules : aucune chaine creee a chaque changement de vie
+for i = 0, 100 do E.PCT[i] = i .. "%" end
 function E.HpText(mode, hp, mx, pctOnly)
 	if mode == "none" then return "" end
 	local pct = (mx > 0) and floor(hp / mx * 100 + 0.5) or 0
-	if pctOnly or mx == 100 then return pct .. "%" end
+	if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+	if pctOnly or mx == 100 then return E.PCT[pct] end
 	if mode == "value" then return abbrev(hp) end
-	if mode == "percent" then return pct .. "%" end
+	if mode == "percent" then return E.PCT[pct] end
 	if mode == "deficit" then
 		if mx - hp > 0 then return "-" .. abbrev(mx - hp) end
 		return ""
@@ -300,10 +306,55 @@ function E.ApplyAuto(g)
 		if h < 10 then h = 10 end
 		if i < 6 then i = 6 end
 	end
+	w, h, i = E.Fit(g, w, h, i)
 	if w == cfg.width and h == cfg.height and i == cfg.iconsize then return false end
 	cfg.width, cfg.height, cfg.iconsize = w, h, i
 	return true
 end
+
+-- Hauteur d'une ligne de texte du cadre (police du module, sinon 10 a l'echelle du style).
+function E.TextH(g)
+	local px
+	if T.Font then
+		local _, p = T.Font(g.look)
+		px = p
+	end
+	if not px then px = floor(10 * (T.fontScale or 1) + 0.5) end
+	return px + 2
+end
+
+-- Rien ne se recouvre : la ligne de texte (pseudo, vie) et la rangee d'icones du bas (debuffs, HoT, buffs) doivent tenir l'une
+-- au-dessus de l'autre dans la barre de vie. fit = "grow" : le cadre grandit ; "shrink" : les icones retrecissent ; "off" : rien.
+function E.Fit(g, w, h, i)
+	local cfg = g.cfg
+	cfg.fitRow = false
+	cfg.fitZone = nil
+	if cfg.rds then cfg.dispelsize = cfg.rds end
+	if cfg.fit ~= "grow" and cfg.fit ~= "shrink" then return w, h, i end
+	local row = cfg.debuffs > 0 or cfg.buffs > 0 or cfg.hots > 0 or cfg.tankhots > 0 or (cfg.dispelsmall and cfg.dispelsmallpos ~= "topright")
+	cfg.fitRow = row or cfg.dispelbig or cfg.fxframes
+	local th = E.TextH(g)
+	local pb = (cfg.powerheight > 0) and (cfg.powerheight + 1) or 0
+	-- Disposition "ajustee" : ligne du haut = textes (pseudo, vie, role), zone du bas = TOUTES les icones (rangee, grosse icone de
+	-- dissipation, effets de boss). En largeur, la ligne du haut garde un pseudo lisible a cote du texte de vie.
+	local hpres = 0
+	if cfg.hptext ~= "none" and E.RowOf(E.TextPos(cfg, cfg.nameanchor)) == E.RowOf(E.TextPos(cfg, cfg.hppos)) then hpres = E.HpResW(cfg, 0) end
+	local needW = 8 + E.NAMEMIN + hpres
+	if w < needW and cfg.fit == "grow" then w = needW end
+	-- en hauteur : la zone du bas prend la plus grande icone voulue
+	local zone = i
+	if cfg.dispelbig and cfg.dispelsize > zone then zone = cfg.dispelsize end
+	if cfg.fxframes and cfg.fxsize > zone then zone = cfg.fxsize end
+	local need = th + zone + 3 + pb + 2
+	if h < need and cfg.fit == "grow" then h = need end
+	local fz = h - th - 3 - pb - 2           -- hauteur reellement disponible pour les icones
+	if fz < 6 then fz = 6 end
+	if i > fz then i = fz end
+	if cfg.dispelsize > fz then cfg.dispelsize = fz end
+	cfg.fitZone = fz
+	return w, h, i
+end
+E.NAMEMIN = 30                 -- largeur gardee au pseudo (environ 5 lettres)
 
 -- Coupe un nom a n octets sans couper un caractere UTF-8 en deux.
 function E.Cut(name, n)
@@ -372,7 +423,7 @@ end
 
 E.EVFLAG = { UNIT_HEALTH = "dH", UNIT_MAXHEALTH = "dH", UNIT_MANA = "dP", UNIT_MAXMANA = "dP", UNIT_RAGE = "dP", UNIT_MAXRAGE = "dP",
 	UNIT_ENERGY = "dP", UNIT_MAXENERGY = "dP", UNIT_FOCUS = "dP", UNIT_MAXFOCUS = "dP", UNIT_DISPLAYPOWER = "dP", UNIT_AURA = "dA",
-	UNIT_NAME_UPDATE = "dI", UNIT_FLAGS = "dI", PARTY_MEMBER_ENABLE = "dH", PARTY_MEMBER_DISABLE = "dH" }
+	UNIT_NAME_UPDATE = "dI", UNIT_FLAGS = "dH", PARTY_MEMBER_ENABLE = "dH", PARTY_MEMBER_DISABLE = "dH" }
 
 -- Lit les reglages "<prefixe>cle" (repli : E.CFGKEYS) et prepare les listes derivees (alertes, roles, textes de role).
 -- Oublie ce qui a ete peint (couleurs, libelles) pour que le prochain dessin le refasse : changement de style / de langue / de reglage.
@@ -393,7 +444,10 @@ function E.ReadConfig(g)
 		if C.meta[key] ~= nil then cfg[k] = C.Get(key) else cfg[k] = d end
 	end
 	if g.after then g.after(g) end
+	if cfg.dispelbigmax > E.BIGMAX then cfg.dispelbigmax = E.BIGMAX end
+	if cfg.dispelbigmax < 1 then cfg.dispelbigmax = 1 end
 	cfg.rw, cfg.rh, cfg.ri = cfg.width, cfg.height, cfg.iconsize        -- tailles reglees ; la densite automatique ajuste width / height / iconsize
+	cfg.rds = cfg.dispelsize                                           -- taille reglee de la grosse icone (l'ajustement "retrecir" la reduit)
 	E.ApplyAuto(g)
 	if cfg.grpperline < 1 then cfg.grpperline = 1 end
 	g.colHp = E.ReadHex(g.colSlot[1], cfg.hpcustom)                    -- couleurs personnalisees (nil = couleur du style)
@@ -868,12 +922,16 @@ function E.UpdateBigDispel(g, f, wantBorder, wantIcon, dtype, tex)
 		if icon then
 			f.dispelEdge:Show()
 			f.dispelIcon:Show()
-			f.dispelLbl:Show()
 		else
 			f.dispelEdge:Hide()
 			f.dispelIcon:Hide()
-			f.dispelLbl:Hide()
 		end
+	end
+	-- abreviation du type (Mag, Mal...) sur l'icone : en option, la couleur du bord dit deja le type
+	local lbl = (icon and g.cfg.dispellabel) and true or false
+	if lbl ~= f.lblOn[1] then
+		f.lblOn[1] = lbl
+		if lbl then f.dispelLbl:Show() else f.dispelLbl:Hide() end
 	end
 	if border ~= f.bigBd then
 		f.bigBd = border
@@ -955,18 +1013,23 @@ function E.PlaceBig(g, f, cnt)
 	local bsz = cfg.dispelsize
 	local fh = f:GetHeight()
 	if bsz > fh - 2 then bsz = fh - 2 end
+	local fit = E.Fitting(cfg) and cfg.fitZone
+	if fit and bsz > cfg.fitZone then bsz = cfg.fitZone end      -- ajuste : dans la zone d'icones du bas, sous les textes
 	if bsz < 8 then bsz = 8 end
 	local gap = bsz + 3
 	local pos = cfg.dispelpos
+	f.bigSz = bsz
+	local v, y = "", 0
+	if fit then v, y = "BOTTOM", E.RowBase(cfg) - 1 end
 	for k = 1, E.BIGMAX do
 		local ed, ic, lb = f.bigE[k], f.bigI[k], f.bigL[k]
 		ed:ClearAllPoints()
 		if pos == "right" then
-			ed:SetPoint("RIGHT", f, "RIGHT", -2 - (k - 1) * gap, 0)
+			ed:SetPoint(v .. "RIGHT", f, v .. "RIGHT", -2 - (k - 1) * gap, y)
 		elseif pos == "left" then
-			ed:SetPoint("LEFT", f, "LEFT", 4 + (k - 1) * gap, 0)
+			ed:SetPoint(v .. "LEFT", f, v .. "LEFT", 4 + (k - 1) * gap, y)
 		else
-			ed:SetPoint("CENTER", f, "CENTER", (k - (cnt + 1) / 2) * gap, 0)
+			ed:SetPoint(fit and "BOTTOM" or "CENTER", f, fit and "BOTTOM" or "CENTER", (k - (cnt + 1) / 2) * gap, y)
 		end
 		ed:SetWidth(bsz + 2)
 		ed:SetHeight(bsz + 2)
@@ -1009,13 +1072,16 @@ function E.UpdateBigMore(g, f)
 				f.bigOn[k] = true
 				f.bigE[k]:Show()
 				f.bigI[k]:Show()
-				f.bigL[k]:Show()
 			end
 		elseif f.bigOn[k] then
 			f.bigOn[k] = false
 			f.bigE[k]:Hide()
 			f.bigI[k]:Hide()
-			f.bigL[k]:Hide()
+		end
+		local lbl = (f.bigOn[k] and cfg.dispellabel) and true or false
+		if lbl ~= f.lblOn[k] then
+			f.lblOn[k] = lbl
+			if lbl then f.bigL[k]:Show() else f.bigL[k]:Hide() end
 		end
 	end
 end
@@ -1052,15 +1118,29 @@ end
 -- ---------------------------------------------------------------- pseudo place librement + petites icones sur la meme ligne
 function E.PlaceName(g, f)
 	local cfg = g.cfg
-	local at = E.NAME_AT[cfg.nameanchor] or E.NAME_AT.left
+	local npos = E.TextPos(cfg, cfg.nameanchor)
+	local at = E.NAME_AT[npos] or E.NAME_AT.left
 	local dx = at[3] * 3
-	if cfg.nameanchor == "topleft" and f.markIdx and cfg.markpos == "topleft" then dx = dx + E.MarkSize(cfg) + 2 end   -- sous le marqueur de raid
+	if npos == "topleft" and f.markIdx and cfg.markpos == "topleft" then dx = dx + E.MarkSize(cfg) + 2 end   -- sous le marqueur de raid
 	local tp = cfg.tagpos
 	if f.tagShown and f.tagShown ~= "" then
-		if cfg.nameanchor == "topright" and tp == "topright" then dx = dx - 12 end    -- a gauche du role / chef
-		if cfg.nameanchor == "topleft" and tp == "topleft" then dx = dx + 12 end      -- a droite du role / chef
-		if cfg.nameanchor == "bottomright" and tp == "bottomright" then dx = dx - 12 end
-		if cfg.nameanchor == "bottomleft" and tp == "bottomleft" then dx = dx + 12 end
+		if npos == "topright" and tp == "topright" then dx = dx - 12 end    -- a gauche du role / chef
+		if npos == "topleft" and tp == "topleft" then dx = dx + 12 end      -- a droite du role / chef
+		if npos == "bottomright" and tp == "bottomright" then dx = dx - 12 end
+		if npos == "bottomleft" and tp == "bottomleft" then dx = dx + 12 end
+	end
+	-- largeur du pseudo : sa part habituelle (62 %), sans deborder sur le texte de vie de la meme ligne
+	local w = cfg.width
+	local nw = floor(w * 0.62)
+	local hpres = 0
+	if cfg.hptext ~= "none" and E.RowOf(npos) == E.RowOf(E.TextPos(cfg, cfg.hppos)) then hpres = E.HpRes(cfg) end
+	local room = w - 8 - hpres      -- marges du pseudo et du texte de vie (3 px chacun) comprises
+	if nw > room then nw = room end
+	if nw < 12 then nw = 12 end
+	if nw ~= f.nameW then
+		f.nameW = nw
+		f.nameText:SetWidth(nw)
+		f.nicPlaced = false
 	end
 	if f.namePt == at[1] and f.nameDx == dx and f.nameDy == at[4] then return end
 	f.namePt, f.nameDx, f.nameDy = at[1], dx, at[4]
@@ -1107,10 +1187,31 @@ function E.PlaceMark(g, f)
 end
 
 -- Texte de vie : place choisie (memes neuf places que le pseudo ; "right" = emplacement d'origine). Texte de ressource : gauche / centre / droite.
+-- Ligne d'une place (haut / milieu / bas) : le pseudo et la vie sur la meme ligne se partagent la largeur.
+function E.RowOf(pos)
+	if sfind(pos, "^top") then return 1 end
+	if sfind(pos, "^bottom") then return 3 end
+	return 2
+end
+
+-- Place gardee pour le texte de vie sur la ligne du pseudo ("-1.6k", "100%").
+function E.HpRes(cfg)
+	return E.HpResW(cfg, cfg.width)
+end
+function E.HpResW(cfg, w)
+	local r = floor(w * 0.3)
+	if r < 28 then r = 28 end
+	if E.TextPos(cfg, cfg.hppos) == "topright" then r = r + E.TagRes(cfg) end
+	return r
+end
+
 function E.PlaceHpText(g, f)
-	local at = E.NAME_AT[g.cfg.hppos] or E.NAME_AT.right
+	local cfg = g.cfg
+	local at = E.NAME_AT[E.TextPos(cfg, cfg.hppos)] or E.NAME_AT.right
+	local dx = at[3] * 3
+	if at[1] == "TOPRIGHT" then dx = dx - E.TagRes(cfg) end       -- a gauche du role / chef
 	f.hpText:ClearAllPoints()
-	f.hpText:SetPoint(at[1], f.hp, at[1], at[3] * 3, at[4])
+	f.hpText:SetPoint(at[1], f.hp, at[1], dx, at[4])
 	f.hpText:SetJustifyH(at[2])
 end
 
@@ -1125,7 +1226,7 @@ end
 function E.PlaceNameIcons(g, f)
 	f.nicPlaced = true
 	local cfg = g.cfg
-	local at = E.NAME_AT[cfg.nameanchor] or E.NAME_AT.left
+	local at = E.NAME_AT[E.TextPos(cfg, cfg.nameanchor)] or E.NAME_AT.left
 	local sz = cfg.dispelsmallsize
 	local sw = f.nameText:GetStringWidth() or 0
 	local maxw = f.nameText:GetWidth() or 60
@@ -1200,18 +1301,25 @@ function E.PlaceFx(g, f, cnt)
 	local sz = cfg.fxsize
 	local fh = f:GetHeight()
 	if sz > fh - 2 then sz = fh - 2 end
+	local fit = E.Fitting(cfg) and cfg.fitZone
+	if fit and sz > cfg.fitZone then sz = cfg.fitZone end         -- ajuste : dans la zone d'icones du bas, sous les textes
 	if sz < 10 then sz = 10 end
 	local gap = sz + 3
 	local pos = cfg.fxpos
+	local off = f.fxOff or 0       -- grosses icones de dissipation du meme cote : les effets se posent a cote, pas dessus
+	f.fxSz = sz
+	f.fxOffAt = off
+	local v, y = "", 0
+	if fit then v, y = "BOTTOM", E.RowBase(cfg) - 1 end
 	for k = 1, E.FXMAX do
 		local ed, ic, tt = f.fxE[k], f.fxI[k], f.fxT[k]
 		ed:ClearAllPoints()
 		if pos == "right" then
-			ed:SetPoint("RIGHT", f, "RIGHT", -2 - (k - 1) * gap, 0)
+			ed:SetPoint(v .. "RIGHT", f, v .. "RIGHT", -2 - off - (k - 1) * gap, y)
 		elseif pos == "center" then
-			ed:SetPoint("CENTER", f, "CENTER", (k - (cnt + 1) / 2) * gap, 0)
+			ed:SetPoint(fit and "BOTTOM" or "CENTER", f, fit and "BOTTOM" or "CENTER", off + (k - (cnt + 1) / 2) * gap, y)
 		else
-			ed:SetPoint("LEFT", f, "LEFT", 2 + (k - 1) * gap, 0)
+			ed:SetPoint(v .. "LEFT", f, v .. "LEFT", 2 + off + (k - 1) * gap, y)
 		end
 		ed:SetWidth(sz + 2)
 		ed:SetHeight(sz + 2)
@@ -1227,6 +1335,134 @@ function E.PlaceFx(g, f, cnt)
 	f.fxPlaced = cnt
 end
 
+-- Place prise par les grosses icones (dissipation, effets de boss) a gauche et a droite du cadre : avec l'option fit, le pseudo, le
+-- texte de vie et les rangees d'icones s'en ecartent (plus rien ne se recouvre). Les effets de boss du meme cote que la dissipation se
+-- posent a cote d'elle au lieu de dessus. Appele apres chaque mise a jour d'auras / d'effets : ne replace rien si rien ne change.
+function E.UpdateInsets(g, f, fromAuras)
+	local cfg = g.cfg
+	local fit = E.Fitting(cfg)
+	local l, r, bigW = 0, 0, 0
+	local nb = f.bigIcon and 1 or 0
+	for k = 2, E.BIGMAX do
+		if f.bigOn[k] then nb = k end
+	end
+	local c = 0                     -- largeur du bloc central (grosses icones au centre)
+	if nb > 0 then
+		bigW = nb * (f.bigSz + 3) + 2
+		if fit then
+			if cfg.dispelpos == "left" then l = bigW + 2 elseif cfg.dispelpos == "right" then r = bigW else c = bigW end
+		end
+	end
+	local off = 0
+	if bigW > 0 and cfg.fxpos == cfg.dispelpos then
+		if cfg.fxpos == "left" then off = bigW + 2
+		elseif cfg.fxpos == "right" then off = bigW
+		elseif f.fxN > 0 then off = floor((bigW + f.fxN * (f.fxSz + 3)) / 2) + 1 end   -- au centre : les effets a droite du bloc
+	end
+	if off ~= f.fxOff then
+		f.fxOff = off
+		if f.fxN > 0 then E.PlaceFx(g, f, f.fxN) end
+	end
+	if fit and f.fxN > 0 then
+		local w = f.fxN * (f.fxSz + 3) + 2
+		if cfg.fxpos == "left" then
+			w = w + off
+			if w > l then l = w end
+		elseif cfg.fxpos == "right" then
+			w = w + off
+			if w > r then r = w end
+		else
+			c = c + w
+		end
+	end
+	if l == f.insL and r == f.insR and c == (f.insC or 0) then return end
+	f.insC = c                      -- bloc central : debuffs (a gauche) et HoT (a droite) gardent chacun une moitie
+	f.insL, f.insR = l, r
+	E.PlaceRows(g, f)
+	if not fromAuras and fit then        -- la place de la rangee a change : nombre d'icones a revoir
+		f.dA = true
+		E.Push(g, f)
+	end
+end
+
+-- Place du role / chef en haut a droite (le texte de vie remonte sur cette ligne : il s'en ecarte).
+function E.TagRes(cfg)
+	return ((cfg.roletag or cfg.leader) and cfg.tagpos == "topright") and 12 or 0
+end
+
+-- Bas de la rangee d'icones (au-dessus de la barre de ressource).
+function E.RowBase(cfg)
+	return 2 + ((cfg.powerheight > 0) and (cfg.powerheight + 1) or 0)
+end
+
+function E.Fitting(cfg)
+	return cfg.fit == "grow" or cfg.fit == "shrink"
+end
+
+-- Largeur libre pour la rangee du bas (debuffs + HoT + buffs), entre les grosses icones et les petites icones de dissipation.
+-- Avec un bloc central (grosses icones au centre) : largeur de chaque moitie ; nil sinon.
+function E.SideRoom(g, f)
+	local c = f.insC or 0
+	if c <= 0 then return nil end
+	return floor((g.cfg.width - c - (f.insL or 0) - (f.insR or 0)) / 2) - 2
+end
+
+function E.RowRoom(g, f)
+	local cfg = g.cfg
+	local ssz, spos = cfg.dispelsmallsize, cfg.dispelsmallpos
+	local res = (cfg.dispelsmall and (spos == "bottomleft" or spos == "bottomright")) and 2 * (ssz + 3) or 0
+	return cfg.width - 4 - (f.insL or 0) - (f.insR or 0) - res
+end
+
+-- Place d'un texte (pseudo, vie) : avec l'ajustement et une rangee d'icones en bas, la ligne du milieu remonte sur la ligne du haut.
+E.TOPOF = { left = "topleft", center = "topcenter", right = "topright" }
+function E.TextPos(cfg, pos)
+	if cfg.fitRow and E.Fitting(cfg) and E.TOPOF[pos] then return E.TOPOF[pos] end
+	return pos
+end
+
+-- Rangee du bas : debuffs a gauche, HoT puis buffs a droite (decales par les grosses icones, voir E.UpdateInsets).
+function E.PlaceRows(g, f)
+	local cfg = g.cfg
+	local isz, ph = cfg.iconsize, cfg.powerheight
+	local nhot = cfg.hotany
+	if nhot > g.maxHot then nhot = g.maxHot end
+	local ssz, spos = cfg.dispelsmallsize, cfg.dispelsmallpos
+	local resL = (cfg.dispelsmall and spos == "bottomleft") and 2 * (ssz + 3) or 0
+	local resR = (cfg.dispelsmall and spos == "bottomright") and 2 * (ssz + 3) or 0
+	local base = 2 + ((ph > 0) and (ph + 1) or 0)
+	local il, ir = f.insL or 0, f.insR or 0
+	for k = 1, g.maxDeb do
+		local ic, e = f.dIcon[k], f.dEdge[k]
+		e:ClearAllPoints()
+		e:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 2 + resL + il + (k - 1) * (isz + 3), base - 1)
+		e:SetWidth(isz + 2)
+		e:SetHeight(isz + 2)
+		ic:ClearAllPoints()
+		ic:SetPoint("CENTER", e, "CENTER", 0, 0)
+		ic:SetWidth(isz)
+		ic:SetHeight(isz)
+	end
+	for k = 1, g.maxBuf do
+		local ic = f.bIcon[k]
+		ic:ClearAllPoints()
+		ic:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2 - resR - ir - (nhot + k - 1) * (isz + 1), base)
+		ic:SetWidth(isz)
+		ic:SetHeight(isz)
+	end
+	for k = 1, g.maxHot do
+		local ic, tt = f.hIcon[k], f.hTime[k]
+		ic:ClearAllPoints()
+		ic:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2 - resR - ir - (k - 1) * (isz + 1), base)
+		ic:SetWidth(isz)
+		ic:SetHeight(isz)
+		tt:ClearAllPoints()
+		tt:SetPoint("CENTER", ic, "CENTER", 0, 0)
+		tt:SetWidth(isz + 6)
+		tt:SetHeight(10)
+	end
+end
+
 -- Redessine les effets de boss ET l'aggro d'un cadre. Tout est garde par une comparaison : relancer ne coute presque rien (le minuteur
 -- de TickHots s'en sert). Pose f.dB si l'etat rouge du cadre change (le fond est repeint par PaintState).
 function E.UpdateFx(g, f)
@@ -1237,16 +1473,34 @@ function E.UpdateFx(g, f)
 	if G and cfg.fxframes and g.kind ~= "pins" and f.unit then
 		list, n = G.Effects(f.unit)
 		if n > 0 then
-			if n > cfg.fxmax then n = cfg.fxmax end
 			wI, wT, wM = G.Want("icon"), G.Want("tint"), G.Want("timer")
 		end
 	end
 	if not (wI or wT) then n = 0 end
-	local nIcon = wI and n or 0
-	if nIcon > 0 and nIcon ~= f.fxPlaced then E.PlaceFx(g, f, nIcon) end
+	-- icones d'effets : sans celles deja montrees en grosse icone de dissipation (le meme debuff n'apparait qu'une fois)
+	local nIcon = 0
+	if wI and n > 0 then
+		local nbig = f.bigIcon and 1 or 0
+		for k = 2, E.BIGMAX do
+			if f.bigOn[k] then nbig = k end
+		end
+		for j = 1, n do
+			if nIcon >= cfg.fxmax then break end
+			local tex = list[j].texture
+			local dup = false
+			for k = 1, nbig do
+				if f.oX[k] == tex then dup = true end
+			end
+			if not dup then
+				nIcon = nIcon + 1
+				f.fxIdx[nIcon] = j
+			end
+		end
+	end
+	if nIcon > 0 and (nIcon ~= f.fxPlaced or f.fxOff ~= f.fxOffAt) then E.PlaceFx(g, f, nIcon) end
 	for k = 1, E.FXMAX do
 		if k <= nIcon then
-			local r = list[k]
+			local r = list[f.fxIdx[k]]
 			if f.fxTex[k] ~= r.texture then
 				f.fxTex[k] = r.texture
 				f.fxI[k]:SetTexture(r.texture)
@@ -1311,6 +1565,7 @@ function E.UpdateFx(g, f)
 	end
 	E.UpdateAggroFx(g, f)
 	E.UpdateNameIcons(g, f)
+	E.UpdateInsets(g, f)
 end
 
 -- Aggro de SUI.GroupFx : cadre rouge + icone "!" si un non-tank a l'aggro (alerte), fine barre discrete si c'est un tank (option aggrotank).
@@ -1362,6 +1617,8 @@ function E.UpdateAuras(g, f)
 	local useAlerts = cfg.alerts and g.nAlerts > 0
 	local tp, tx = f.tp, f.tx                 -- types presents (1..4 = E.TYPES) et texture du 1er debuff de chaque type
 	for k = 1, 4 do tp[k] = false end
+	local ns = 0
+	local sTex, sDt, sOk = f.sTex, f.sDt, f.sOk
 	if wantD > 0 or mode ~= "off" or useAlerts then
 		for i = 1, MAXAUR do
 			local tex, count, dt = UnitDebuff(unit, i)
@@ -1385,33 +1642,9 @@ function E.UpdateAuras(g, f)
 					end
 				end
 			end
-			if nd < wantD and nd < g.maxDeb and (cureOk or not cfg.dispelonly) then
-				nd = nd + 1
-				if f.dTex[nd] ~= tex then
-					f.dTex[nd] = tex
-					f.dIcon[nd]:SetTexture(tex)
-					f.dIcon[nd]:SetTexCoord(0.08, 0.92, 0.08, 0.92)    -- recadrage repose apres la texture
-				end
-				if f.dType[nd] ~= (dt or false) then
-					f.dType[nd] = dt or false
-					edgeColor(f, nd, dt)
-				end
-			end
+			ns = ns + 1
+			sTex[ns], sDt[ns], sOk[ns] = tex, dt or false, cureOk
 		end
-	end
-	if nd ~= f.dN then
-		local lo, hi = nd + 1, f.dN
-		if f.dN < nd then lo, hi = f.dN + 1, nd end
-		for k = lo, hi do
-			if k <= nd then
-				f.dIcon[k]:Show()
-				f.dEdge[k]:Show()
-			else
-				f.dIcon[k]:Hide()
-				f.dEdge[k]:Hide()
-			end
-		end
-		f.dN = nd
 	end
 	-- types presents, du plus prioritaire au moins prioritaire (f.oI = indice de type, f.oT = nom, f.oX = texture)
 	local no = 0
@@ -1436,14 +1669,15 @@ function E.UpdateAuras(g, f)
 	end
 	-- types de debuff a dissiper : lisere colore a gauche et/ou voile (le contour decoupe est gere a part, voir E.PaintSplit)
 	local dstyle = cfg.dispelstyle
-	if dtype ~= f.dispelType or dstyle ~= f.dispelStyle then
+	if dtype ~= f.dispelType or dstyle ~= f.dispelStyle or cfg.dispelalpha ~= f.dispelA then
 		f.dispelType = dtype
 		f.dispelStyle = dstyle
+		f.dispelA = cfg.dispelalpha
 		if dtype then
 			local col = E.DEBUFF_COL[dtype]
 			if col then
 				f.dispelTx:SetVertexColor(col[1], col[2], col[3], 1)
-				f.dispelHl:SetVertexColor(col[1], col[2], col[3], 0.32)
+				f.dispelHl:SetVertexColor(col[1], col[2], col[3], cfg.dispelalpha)      -- voile leger : la vie reste lisible dessous
 			end
 			if dstyle == "stripe" or dstyle == "both" then f.dispelTx:Show() else f.dispelTx:Hide() end
 			if dstyle == "frame" or dstyle == "both" then f.dispelHl:Show() else f.dispelHl:Hide() end
@@ -1457,6 +1691,68 @@ function E.UpdateAuras(g, f)
 	E.PaintSplit(g, f, dstyle == "split")
 	E.UpdateSmall(g, f)
 	E.UpdateNameIcons(g, f)
+	E.UpdateInsets(g, f, true)
+	-- rangee des debuffs : sans ceux deja montres en grosse icone de dissipation (le meme debuff n'apparait qu'une fois)
+	local nbig = 0
+	if cfg.dispelbig and no > 0 then
+		nbig = no
+		if nbig > cfg.dispelbigmax then nbig = cfg.dispelbigmax end
+	end
+	-- grosses icones changees : les effets de boss sont revus (un effet cache parce qu'il etait deja en grosse icone doit revenir)
+	local bchg = false
+	for k = 1, E.BIGMAX do
+		local v = (k <= nbig) and f.oX[k] or false
+		if v ~= f.bigPrev[k] then
+			f.bigPrev[k] = v
+			bchg = true
+		end
+	end
+	if bchg and not f.dF then
+		f.dF = true
+		E.Push(g, f)
+	end
+	-- avec l'ajustement, la rangee ne deborde pas sur les grosses icones ni sur les HoT : debuffs d'abord, puis HoT, puis buffs
+	local cap = g.maxDeb
+	if E.Fitting(cfg) then
+		local side = E.SideRoom(g, f)
+		local c = floor(((side or E.RowRoom(g, f)) + 3) / (cfg.iconsize + 3))
+		if c < cap then cap = c end
+	end
+	for i = 1, ns do
+		if nd >= wantD or nd >= cap then break end
+		local tex = sTex[i]
+		local shown = false
+		for k = 1, nbig do
+			if f.oX[k] == tex then shown = true end
+		end
+		if not shown and (sOk[i] or not cfg.dispelonly) then
+			nd = nd + 1
+			if f.dTex[nd] ~= tex then
+				f.dTex[nd] = tex
+				f.dIcon[nd]:SetTexture(tex)
+				f.dIcon[nd]:SetTexCoord(0.08, 0.92, 0.08, 0.92)    -- recadrage repose apres la texture
+			end
+			local dt = sDt[i]
+			if f.dType[nd] ~= dt then
+				f.dType[nd] = dt
+				edgeColor(f, nd, dt or nil)
+			end
+		end
+	end
+	if nd ~= f.dN then
+		local lo, hi = nd + 1, f.dN
+		if f.dN < nd then lo, hi = f.dN + 1, nd end
+		for k = lo, hi do
+			if k <= nd then
+				f.dIcon[k]:Show()
+				f.dEdge[k]:Show()
+			else
+				f.dIcon[k]:Hide()
+				f.dEdge[k]:Hide()
+			end
+		end
+		f.dN = nd
+	end
 	-- alerte
 	if alertTex ~= f.alertTex then
 		local isNew = (alertTex ~= nil and f.alertTex == nil)
@@ -1472,6 +1768,15 @@ function E.UpdateAuras(g, f)
 	end
 	-- buffs
 	local nb = 0
+	if wantB > 0 and E.Fitting(cfg) then
+		local isz = cfg.iconsize
+		local nhot = cfg.hotany
+		if nhot > g.maxHot then nhot = g.maxHot end
+		local side = E.SideRoom(g, f)
+		local room = side or (E.RowRoom(g, f) - f.dN * (isz + 3))
+		local c = floor((room - nhot * (isz + 1) + 1) / (isz + 1))
+		if c < wantB then wantB = c end
+	end
 	if wantB > 0 then
 		for i = 1, wantB do
 			if nb >= g.maxBuf then break end
@@ -1534,6 +1839,16 @@ function E.UpdateHots(g, f)
 	local isTank = (f.role == "T") and true or false
 	if isTank and cfg.tankhots > want then want = cfg.tankhots end
 	if want > g.maxHot then want = g.maxHot end
+	if want > 0 and E.Fitting(cfg) then
+		local isz = cfg.iconsize
+		local room = E.SideRoom(g, f)
+		if not room then
+			room = E.RowRoom(g, f)
+			if f.dN > 0 then room = room - f.dN * (isz + 3) - 2 end
+		end
+		local c = floor((room + 1) / (isz + 1))
+		if c < want then want = c end
+	end
 	local nh = 0
 	if want > 0 then
 		local unit, name = f.unit, f.name
@@ -2336,6 +2651,7 @@ local function setVisible(g, f, want)
 		f:Hide()
 		f.dI, f.dH, f.dP, f.dA, f.dB = false, false, false, false, false
 		f.alertTex = nil
+		f.alertIcon:Hide()
 		f.aggro = false
 		f.res = false
 		f.inRange = nil
@@ -2391,13 +2707,15 @@ function E.Rebuild(g)
 		if f.vis then
 			n = n + 1
 			g.order[n] = f
-			local oName, oClass = f.name, f.class
+			local oName, oClass, oRank, oRole = f.name, f.class, f.rank, f.role
 			E.Info(g, f)
 			-- nouveau jeton, ou autre joueur sur le meme jeton : tout le cadre est repeint
 			if f.lastUnit ~= f.unit or f.name ~= oName or f.class ~= oClass then
 				f.lastUnit = f.unit
 				f.dI = true
 				E.Push(g, f)
+			elseif f.rank ~= oRank or f.role ~= oRole then
+				E.UpdateName(g, f)          -- promu / chef change : la marque "*" / "+" et le role suivent tout de suite
 			end
 			if f.name ~= "" then g.names[f.name] = f end
 			local im = (E.mine.name == f.name) and E.mine.amount or 0      -- ma part de soin entrant suit le NOM, pas le jeton d unite
@@ -2410,7 +2728,10 @@ function E.Rebuild(g)
 	end
 	g.nOrder = n
 	if g.rr > n then g.rr = 1 end
-	if E.ApplyAuto(g) and g.built then E.ApplyGeometry(g) end      -- densite automatique : l'effectif a change de palier
+	if E.ApplyAuto(g) and g.built then                              -- densite automatique : l'effectif a change de palier
+		E.ApplyGeometry(g)
+		E.MarkAll(g, "dI")                                          -- tailles changees : tout est redessine (barres, contours, icones)
+	end
 	g.arrangeDirty = true
 	E.Arrange(g)
 	if g.container then
@@ -2806,6 +3127,7 @@ function E.CreateUnitFrame(g, i)
 	f.fxE, f.fxI, f.fxT = {}, {}, {}
 	f.fxTex, f.fxKey, f.fxOn, f.fxSec, f.fxWarn = { false, false, false }, { false, false, false }, { false, false, false }, { -2, -2, -2 }, { false, false, false }
 	f.fxN, f.fxTick, f.fxTintOn, f.fxTintKey, f.fxPlaced = 0, false, false, false, 0
+	f.fxIdx = { 1, 2, 3 }
 	for k = 1, E.FXMAX do
 		local ed = f.ov2:CreateTexture(nil, "ARTWORK")
 		ed:SetTexture(T.tex.white)
@@ -2859,11 +3181,20 @@ function E.CreateUnitFrame(g, i)
 		tt:Hide()
 		f.hTime[k] = tt
 	end
-	f.nameText = T.Text(f.ov, 10, T.c.text, "LEFT", true)
-	f.hpText = T.Text(f.ov, 10, T.c.text, "RIGHT", true)
-	f.statusText = T.Text(f.ov, 10, T.c.warn, "CENTER", true)
-	f.tagText = T.Text(f.ov, 9, T.c.warn, "RIGHT", true)
-	f.pwText = T.Text(f.ov, 8, T.c.text, "CENTER", true)
+	-- textes sur leur propre couche, AU-DESSUS de toutes les icones (effets de boss compris) : jamais caches par une icone
+	f.tl = CreateFrame("Frame", nil, f)
+	f.tl:SetFrameLevel(f:GetFrameLevel() + 10)
+	f.tl:SetAllPoints(f)
+	f.nameText = T.Text(f.tl, 10, T.c.text, "LEFT", true)
+	f.hpText = T.Text(f.tl, 10, T.c.text, "RIGHT", true)
+	f.statusText = T.Text(f.tl, 10, T.c.warn, "CENTER", true)
+	f.tagText = T.Text(f.tl, 9, T.c.warn, "RIGHT", true)
+	f.pwText = T.Text(f.tl, 8, T.c.text, "CENTER", true)
+	-- lecture des debuffs en une passe, rangee ensuite (tables creees ici, une fois)
+	f.sTex, f.sDt, f.sOk = {}, {}, {}
+	f.insL, f.insR, f.insC, f.fxOff, f.bigSz, f.fxSz = 0, 0, 0, 0, 0, 0
+	f.bigPrev = { false, false, false }
+	f.lblOn = { false, false, false }
 	f.pwText:Hide()
 	local Look = SUI.Look
 	if Look then
@@ -2942,7 +3273,8 @@ function E.ApplyGeometry(g)
 	local sig = w .. "|" .. h .. "|" .. ph .. "|" .. isz .. "|" .. nhot .. "|" .. dsz .. "|" .. dpos .. "|" .. cfg.nameanchor .. "|" ..
 		cfg.dispelthick .. "|" .. ssz .. "|" .. spos .. "|" .. tostring(cfg.dispelsmall) .. "|" .. tagres .. "|" .. agres .. "|" ..
 		cfg.fxsize .. "|" .. cfg.fxpos .. "|" .. tostring(cfg.marks) .. "|" .. cfg.hppos .. "|" .. cfg.manapos .. "|" .. cfg.manacontent .. "|" ..
-		cfg.markpos .. "|" .. cfg.marksize .. "|" .. cfg.tagpos .. "|" .. cfg.tagsize
+		cfg.markpos .. "|" .. cfg.marksize .. "|" .. cfg.tagpos .. "|" .. cfg.tagsize .. "|" .. cfg.fit .. "|" .. cfg.hptext .. "|" ..
+		tostring(cfg.fitRow) .. "|" .. tostring(cfg.fitZone) .. "|" .. tostring(cfg.roletag) .. "|" .. tostring(cfg.leader) .. "|" .. E.TextH(g)
 	if sig == g.sig then return end
 	g.sig = sig
 	for i = 1, getn(g.frames) do
@@ -2961,11 +3293,12 @@ function E.ApplyGeometry(g)
 		E.PlacePwText(g, f)
 		f.pwTxt = nil
 		f.pwKey = nil
-		f.nameText:SetWidth(floor(w * 0.62))
-		f.nameText:SetHeight(12)
+		f.nameW = nil
+		f.insL, f.insR, f.insC = 0, 0, 0
+		f.nameText:SetHeight(E.TextH(g))       -- suit la taille de police du module (une hauteur trop petite vide le texte)
 		f.namePt = nil
 		E.PlaceName(g, f)
-		f.hpText:SetHeight(12)
+		f.hpText:SetHeight(E.TextH(g))
 		E.PlaceHpText(g, f)
 		f.statusText:ClearAllPoints()
 		f.statusText:SetPoint("CENTER", f.hp, "CENTER", 0, 0)
@@ -3034,37 +3367,11 @@ function E.ApplyGeometry(g)
 			ic:SetHeight(ssz)
 		end
 		f.fxPlaced = 0
+		f.fxOff = 0
 		f.splitSig = nil
 		f.nicPlaced = false
-		for k = 1, g.maxDeb do
-			local ic, e = f.dIcon[k], f.dEdge[k]
-			e:ClearAllPoints()
-			e:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 2 + resL + (k - 1) * (isz + 3), base - 1)
-			e:SetWidth(isz + 2)
-			e:SetHeight(isz + 2)
-			ic:ClearAllPoints()
-			ic:SetPoint("CENTER", e, "CENTER", 0, 0)
-			ic:SetWidth(isz)
-			ic:SetHeight(isz)
-		end
-		for k = 1, g.maxBuf do
-			local ic = f.bIcon[k]
-			ic:ClearAllPoints()
-			ic:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2 - resR - (nhot + k - 1) * (isz + 1), base)
-			ic:SetWidth(isz)
-			ic:SetHeight(isz)
-		end
-		for k = 1, g.maxHot do
-			local ic, tt = f.hIcon[k], f.hTime[k]
-			ic:ClearAllPoints()
-			ic:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2 - resR - (k - 1) * (isz + 1), base)
-			ic:SetWidth(isz)
-			ic:SetHeight(isz)
-			tt:ClearAllPoints()
-			tt:SetPoint("CENTER", ic, "CENTER", 0, 0)
-			tt:SetWidth(isz + 6)
-			tt:SetHeight(10)
-		end
+		E.PlaceRows(g, f)
+		E.UpdateInsets(g, f)
 	end
 	g.arrangeDirty = true
 end
@@ -3220,6 +3527,7 @@ function E.Deactivate(g)
 		for i = 1, getn(g.frames) do setVisible(g, g.frames[i], false) end
 		for i = 1, g.cap do g.q[i] = false end
 		g.qh, g.qt, g.qn = 1, 1, 0
+		for i = 1, getn(g.frames) do g.frames[i].inq = false end      -- sinon un cadre encore en file n'y revient jamais apres reactivation
 		g.nOrder = 0
 		g.container:Hide()
 		g.handle:Hide()
@@ -3267,6 +3575,7 @@ function E.OnKey(g, key)
 		if not cfg.resinfo then f.res = false end
 		if f.state ~= nil then E.ApplyAlpha(g, f) end
 		f.dI = true
+		f.dA = true        -- auras redessinees : abreviation du type, voile de dissipation, icones en double
 		E.Push(g, f)
 	end
 	if g.built then E.SyncLock(g) end
@@ -3702,6 +4011,10 @@ local GROUP_OPTIONS = {
 		-- 6e passe : role / chef place et dimensionne
 		opt("tagpos", "choice", 231, "topright", { choices = { "topright", "topleft", "bottomright", "bottomleft" } }),
 		opt("tagsize", "number", 232, 9, { min = 7, max = 16, step = 1 }),
+		-- 7e passe : plus rien ne se recouvre
+		opt("fit", "choice", 33.5, "grow", { choices = { "grow", "shrink", "off" }, simple = true }),
+		opt("dispellabel", "bool", 205.5, false),
+		opt("dispelalpha", "number", 202.5, 0.2, { min = 0, max = 0.5, step = 0.05 }),
 }
 -- Aspect : texture des barres, police et taille des textes (group.bartex / group.font / group.fontsize), meme systeme que les autres modules.
 if SUI.Look then

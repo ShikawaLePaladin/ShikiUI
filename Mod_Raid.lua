@@ -163,6 +163,10 @@ local RAID_OPTIONS = {
 		-- 6e passe : role / chef place et dimensionne
 		opt("tagpos", "choice", 231, "topright", { choices = { "topright", "topleft", "bottomright", "bottomleft" } }),
 		opt("tagsize", "number", 232, 9, { min = 7, max = 16, step = 1 }),
+		-- 7e passe : plus rien ne se recouvre
+		opt("fit", "choice", 33.5, "grow", { choices = { "grow", "shrink", "off" }, simple = true }),
+		opt("dispellabel", "bool", 205.5, false),
+		opt("dispelalpha", "number", 202.5, 0.2, { min = 0, max = 0.5, step = 0.05 }),
 }
 -- Aspect : texture des barres, police et taille des textes (raid.bartex / raid.font / raid.fontsize).
 if SUI.Look then
