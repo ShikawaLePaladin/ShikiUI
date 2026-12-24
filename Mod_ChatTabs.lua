@@ -545,7 +545,10 @@ function M.ChannelEntry(frame, name)
 	local low = strlower(name)
 	for i = 1, getn(list) do
 		local c = strlower(tostring(list[i]))
-		if c ~= "" and (c == low or strfind(low, c, 1, true) == 1) then return list[i] end
+		-- prefixe seulement suivi d'un espace ("general - elwynn") : "worldbuffs" n'est pas "world"
+		if c ~= "" and (c == low or (strfind(low, c, 1, true) == 1 and strsub(low, strlen(c) + 1, strlen(c) + 1) == " ")) then
+			return list[i]
+		end
 	end
 	return nil
 end

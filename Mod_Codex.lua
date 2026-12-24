@@ -4421,6 +4421,12 @@ function M.Disable()
 	M.mapFiles = nil
 	M.selQuest = nil
 	M.RingButton()
+	-- suivi de quetes et lieux : couper leurs minuteries (minicarte 0,25 s, fleche 20 Hz) qui tournaient pour rien
+	if SUI.QuestTrack then
+		SUI.QuestTrack.Sync()
+		SUI.QuestTrack.ArrowSync()
+	end
+	if SUI.Places then SUI.Places.Sync() end
 end
 
 SUI.RegisterCategory("codex", 79)

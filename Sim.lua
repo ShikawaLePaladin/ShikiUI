@@ -5,6 +5,7 @@
 -- n'est modifie : le moteur de groupe lit simplement ces valeurs et recoit les evenements habituels (RAID_ROSTER_UPDATE, UNIT_HEALTH...).
 ShikiUI = ShikiUI or {}
 local SUI = ShikiUI
+local _G = _G or getfenv(0) -- le client 1.12 n'a pas toujours _G
 local L = SUI.L
 local getn, floor, random = table.getn, math.floor, math.random
 

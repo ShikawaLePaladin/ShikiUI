@@ -206,6 +206,12 @@ function K.StatsOfLink(link)
 	pcall(tip.SetHyperlink, tip, code or link)
 	local st = K.Parse(readLines(tip))
 	tip:Hide()
+	-- cache borne : a l'hotel des ventes chaque suffixe aleatoire est un nouveau lien (des milliers de tables gardees sinon)
+	K.cacheN = (K.cacheN or 0) + 1
+	if K.cacheN > 300 then
+		for k in pairs(cache) do cache[k] = nil end
+		K.cacheN = 1
+	end
 	cache[link] = st
 	return st
 end

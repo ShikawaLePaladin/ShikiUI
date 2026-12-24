@@ -999,6 +999,121 @@ M.BOSSFR = {
 	["vaelastrasz le corrompu"] = "vaelastrasz the corrupt", ["chef de guerre rend blackhand"] = "warchief rend blackhand",
 }
 
+-- Noms des minuteurs en francais (barres, message a l'ecran, annonce) quand ShikiUI est en francais ; les cles anglaises restent
+-- l'identifiant interne (reactions, doublons). Un nom qui finit par une espace est un prefixe ("MC " + joueur).
+M.EVFR = {
+	["4 Forlorn Spirit"] = "4 Esprits abandonnes", ["AP Buff"] = "Bonus de puissance d'attaque", ["Add Phase"] = "Phase des adds",
+	["Adds Spawn"] = "Arrivee des adds", ["Antimagic Pulse"] = "Impulsion antimagie", ["AoE Mana Burn CD"] = "Brulure de mana de zone (rech.)",
+	["AoE Shadow Flame"] = "Flamme d'ombre de zone", ["Arcane Vacuum CD"] = "Vide des arcanes (rech.)",
+	["Arcane Vacuum Ready..."] = "Vide des arcanes pret...", ["Avatar CD"] = "Avatar (rech.)", ["Avatar!"] = "Avatar !",
+	["Bane of Awakening"] = "Fleau de l'eveil", ["Banish"] = "Bannissement", ["Berserk"] = "Berserker", ["Blast Wave"] = "Vague explosive",
+	["Blinded"] = "Aveugle", ["Blink"] = "Transfert", ["Blood Siphon!"] = "Siphon de sang !", ["Bloodlust"] = "Furie sanguinaire",
+	["Bomb!"] = "Bombe !", ["Boon on "] = "Bienfait sur ", ["Boss Silenced"] = "Boss reduit au silence", ["Breath"] = "Souffle",
+	["Brood Venom Volley"] = "Salve de venin de la couvee", ["Burning Adrenaline CD"] = "Adrenaline brulante (rech.)",
+	["Burning!"] = "En feu !", ["Chill CD"] = "Frisson (rech.)", ["Cocoon CD"] = "Cocon (rech.)", ["Conflag"] = "Conflagration",
+	["Consumed"] = "Consume", ["Contagion"] = "Contagion", ["Corrosive Poison"] = "Poison corrosif",
+	["Corruption of Medivh"] = "Corruption de Medivh", ["Counterspell CD"] = "Contresort (rech.)",
+	["Counterspell Soon..."] = "Contresort bientot...", ["Curse of the Plaguebringer"] = "Malediction du Porte-peste",
+	["Dark Glare!"] = "Regard sombre !", ["Dark Glare"] = "Regard sombre", ["Death Coil"] = "Voile mortel", ["Decimate"] = "Decimer",
+	["Deep Breath"] = "Souffle profond", ["Despawn"] = "Disparition", ["Devouring Plague"] = "Peste devorante", ["Disarmed"] = "Desarme",
+	["Dismember"] = "Demembrer", ["Disrupting Shout"] = "Cri perturbant", ["Dragonkin Spell Reflect"] = "Renvoi des sorts (draconien)",
+	["Drain Mana"] = "Drain de mana", ["Dusted"] = "Poussiere", ["Earth Shock"] = "Horion de terre", ["Earthquake"] = "Seisme",
+	["Emerge"] = "Emergence", ["Empowered"] = "Renforce", ["Enrage"] = "Enrager", ["Entangled"] = "Entrave",
+	["Entangling Roots CD"] = "Sarments (rech.)", ["Eruption"] = "Eruption", ["Explode Bug"] = "Insecte explosif",
+	["Exploding!"] = "Explosion !", ["Eye Beam"] = "Rayon oculaire", ["Fear CD"] = "Peur (rech.)", ["Fear Duration"] = "Duree de la peur",
+	["Fear Soon..."] = "Peur bientot...", ["Feared!"] = "Apeure !", ["Fire & Arcane Reflect"] = "Renvoi Feu et Arcanes",
+	["Fire Burning"] = "Feu brulant", ["Fire Nova!"] = "Nova de feu !", ["Fire Nova"] = "Nova de feu", ["Flamewave"] = "Vague de flammes",
+	["Frenzy CD"] = "Frenesie (rech.)", ["Frenzy!"] = "Frenesie !", ["Frenzy"] = "Frenesie", ["Frightening Shout"] = "Cri terrifiant",
+	["Frost Blast"] = "Trait de givre", ["Frost Breath CD"] = "Souffle de givre (rech.)",
+	["Frost Breath Exploding!"] = "Souffle de givre : explosion !",
+	["FrostBreath Dmg+ManaBurn"] = "Souffle de givre : degats + brulure de mana", ["Furious Roar"] = "Rugissement furieux",
+	["Gaze!"] = "Regard !", ["Gehennas' Curse"] = "Malediction de Gehennas", ["Gouge CD"] = "Suriner (rech.)", ["Gouged"] = "Surine",
+	["Great Heal"] = "Grand soin", ["Gri'lek Stunned"] = "Gri'lek etourdi", ["Ground Tremor CD"] = "Tremblement de terre (rech.)",
+	["Ground Tremor Stun"] = "Tremblement de terre : etourdi", ["Gyth"] = "Gyth", ["Hand of Ragnaros CD"] = "Main de Ragnaros (rech.)",
+	["Hand of Ragnaros Stun"] = "Main de Ragnaros : etourdi", ["Heal - Interrupt!"] = "Soin - interrompez !", ["Heal CD"] = "Soin (rech.)",
+	["Hex"] = "Malefice", ["Holy Fire"] = "Flammes sacrees", ["Immune"] = "Insensible", ["Kicked"] = "Coup de pied",
+	["King's Fury - Hide!"] = "Fureur du roi - cachez-vous !", ["KnockAway CD"] = "Repousser (rech.)", ["Knockback CD"] = "Projection (rech.)",
+	["Knockback Soon..."] = "Projection bientot...", ["Leeching Bite"] = "Morsure sangsue", ["Life Drain"] = "Drain de vie",
+	["Lightning Wave"] = "Vague d'eclairs", ["Locust Swarm"] = "Nuee de sauterelles",
+	["Lunar Shift Casting!"] = "Deplacement lunaire en cours !", ["Lurking Shadow"] = "Ombre tapie", ["MC "] = "Controle mental ",
+	["MC CD"] = "Controle mental (rech.)", ["Magnetic Pull"] = "Attraction magnetique",
+	["Mana Burn & Disorient"] = "Brulure de mana et desorientation", ["Mana Burn"] = "Brulure de mana",
+	["Mark of Kazzak CD"] = "Marque de Kazzak (rech.)", ["Mark of Kazzak"] = "Marque de Kazzak", ["Mark"] = "Marque", ["Marked"] = "Marque",
+	["Meteor CD"] = "Meteore (rech.)", ["Meteor"] = "Meteore", ["Mind Exhaustion"] = "Epuisement mental",
+	["Mind Flay - Interrupt!"] = "Fouet mental - interrompez !", ["Mind Flay"] = "Fouet mental",
+	["Mind Shatter CD"] = "Fracasse-esprit (rech.)", ["Mind Shatter Soon..."] = "Fracasse-esprit bientot...",
+	["Mortal Cleave"] = "Enchainement mortel", ["Mortal Strike CD"] = "Frappe mortelle (rech.)", ["Mortal Strike"] = "Frappe mortelle",
+	["Moss"] = "Mousse", ["Necrotic Poison"] = "Poison necrotique", ["Orb Control"] = "Controle de l'orbe",
+	["Overflowing Hatred"] = "Haine debordante", ["Owls Enrage"] = "Hiboux enrages", ["PULL"] = "PULL", ["Panic CD"] = "Panique (rech.)",
+	["People Silenced"] = "Joueurs reduits au silence", ["People Sleeping"] = "Joueurs endormis", ["Pierce Armor"] = "Perce-armure",
+	["Plagued"] = "Pestifere", ["Players Smoke Bombed"] = "Joueurs sous la bombe fumigene",
+	["Poison Bolt Volley"] = "Salve d'eclairs de poison", ["Poison Cloud"] = "Nuage de poison", ["Power Surge"] = "Afflux de puissance",
+	["RP - Immune"] = "Dialogue - insensible", ["Raid member Silenced"] = "Membre du raid reduit au silence",
+	["Ravage Stun"] = "Ravage : etourdi", ["Reaver Storm CD"] = "Tempete du saccageur (rech.)",
+	["Reaver Storm Cast"] = "Tempete du saccageur en cours", ["Reflection CD"] = "Renvoi (rech.)", ["Rejuvenation"] = "Recuperation",
+	["Renew"] = "Renouveau", ["Respawn"] = "Reapparition", ["Resurrect"] = "Resurrection", ["Return"] = "Retour", ["Rider - "] = "Cavalier - ",
+	["Roar of Terror"] = "Rugissement de terreur", ["Rooted"] = "Immobilise", ["Sand Blast"] = "Explosion de sable",
+	["Sand Breath CD"] = "Souffle de sable (rech.)", ["Sand Breath Cast"] = "Souffle de sable en cours", ["Sand Trap"] = "Piege de sable",
+	["Shadow & Frost Reflect"] = "Renvoi Ombre et Givre", ["Shadow Bolt Volley"] = "Salve de traits de l'ombre",
+	["Shadow Bolt Whirl"] = "Tourbillon de traits de l'ombre", ["Shadow Bolt"] = "Trait de l'ombre", ["Shadow Fissure"] = "Fissure d'ombre",
+	["Shadow Flame CD"] = "Flamme d'ombre (rech.)", ["Shadow Shock CD"] = "Horion d'ombre (rech.)", ["Shadow Shock"] = "Horion d'ombre",
+	["Shadow Storm CD"] = "Tempete d'ombre (rech.)", ["Shadow Storm"] = "Tempete d'ombre", ["Shadow Word: Pain"] = "Mot de l'ombre : Douleur",
+	["Shadow of Ebonroc CD"] = "Ombre de Rochebene (rech.)", ["Shadow of Ebonroc"] = "Ombre de Rochebene",
+	["Shazzrah's Curse CD"] = "Malediction de Shazzrah (rech.)", ["Shield Bash"] = "Coup de bouclier", ["Silence CD"] = "Silence (rech.)",
+	["Silenced"] = "Reduit au silence", ["Skitterweb Egg Hatch"] = "Eclosion des oeufs", ["Sleep CD"] = "Sommeil (rech.)",
+	["Sleeping!"] = "Endormi !", ["Slowed"] = "Ralenti", ["Small Claw Spawn"] = "Arrivee des petites griffes",
+	["Solakar spawns"] = "Arrivee de Solakar", ["Solnius is Immune"] = "Solnius insensible", ["Solnius is Sleeping"] = "Solnius endormi",
+	["Soul Corruption CD"] = "Corruption de l'ame (rech.)", ["Soul Corruption Soon..."] = "Corruption de l'ame bientot...",
+	["Spell Reflect!"] = "Renvoi de sort !", ["Spell Reflect"] = "Renvoi de sort", ["Spiderlings"] = "Jeunes araignees",
+	["Start of Random Beams!"] = "Debut des rayons aleatoires !", ["Stinger Spray"] = "Jet de dards", ["Stomped"] = "Pietine",
+	["Stun!"] = "Etourdi !", ["Summons add"] = "Invoque un add", ["Supression"] = "Suppression",
+	["Sweeping Strikes!"] = "Attaques circulaires !", ["Temporal Conflux"] = "Confluence temporelle",
+	["Threatening Gaze CD"] = "Regard menacant (rech.)", ["Thunder Clap CD"] = "Coup de tonnerre (rech.)",
+	["Thunder Clap"] = "Coup de tonnerre", ["Thunderclap CD"] = "Coup de tonnerre (rech.)", ["Tornado"] = "Tornade",
+	["Trainee - "] = "Recrue - ", ["Twisted Reflect"] = "Reflet tordu", ["Twisted Reflection CD"] = "Reflet tordu (rech.)",
+	["Unbalancing Strike"] = "Frappe desequilibrante", ["Unbalancing"] = "Desequilibre", ["Unholy Aura"] = "Aura impie",
+	["Vanish"] = "Disparition", ["Venom Spit"] = "Crachat de venin", ["Venom"] = "Venin", ["Void Bolt CD"] = "Eclair du Vide (rech.)",
+	["Void Bolt!"] = "Eclair du Vide !", ["Void Spawn - Portal "] = "Rejeton du Vide - portail ",
+	["Volatile Infection"] = "Infection volatile", ["Wail Afflicted"] = "Touche par la lamentation", ["Wail Casting"] = "Lamentation en cours",
+	["Wail of Erennius CD"] = "Lamentation d'Erennius (rech.)", ["Wave"] = "Vague", ["Web Spray"] = "Jet de toile",
+	["Whirlwind CD"] = "Tourbillon (rech.)", ["Whirlwind"] = "Tourbillon", ["Wing Buffet CD"] = "Frappe des ailes (rech.)",
+	["Wounds"] = "Blessures", ["Wyvern Sting"] = "Piqure de wyverne", ["X Bulwark"] = "X Rempart",
+	["Your Corrupted Mind"] = "Votre esprit corrompu", ["has Knockback"] = "a Projection", ["has Mana Burn"] = "a Brulure de mana",
+	["has Mending"] = "a Guerison", ["has Mortal Strike"] = "a Frappe mortelle", ["has Shadow Storm"] = "a Tempete d'ombre",
+	["has Thorns"] = "a Epines", ["has Thunderclap"] = "a Coup de tonnerre", ["knockBACK - CD"] = "Projection arriere (rech.)",
+	["knockUP - Aggro Drop"] = "Projection en l'air - perte d'aggro", ["knockUP AggroDrop CD"] = "Projection en l'air (rech.)",
+	["reflect Fire & Arcane"] = "renvoie Feu et Arcanes", ["reflect Shadow & Frost"] = "renvoie Ombre et Givre",
+}
+M.EVFR_PRE = {}
+for k, v in pairs(M.EVFR) do
+	if strsub(k, -1) == " " then tinsert(M.EVFR_PRE, k) end
+end
+function M.Tr(name)
+	if type(name) ~= "string" or SUI.locale ~= "fr" then return name end
+	local t = M.EVFR[name]
+	if t then return t end
+	local i
+	for i = 1, getn(M.EVFR_PRE) do
+		local k = M.EVFR_PRE[i]
+		if sfind(name, k, 1, true) == 1 then return M.EVFR[k] .. strsub(name, string.len(k) + 1) end
+	end
+	return name
+end
+
+-- garde seulement les barres de PULL (elles ne dependent pas du boss vise)
+local function keepPulls()
+	local keep, n = {}, 0
+	local k
+	for k = 1, M.narmed do
+		if M.armed[k].pull then
+			n = n + 1
+			keep[n] = M.armed[k]
+		end
+	end
+	M.armed = keep
+	M.narmed = n
+end
+
 function M.Detect()
 	local unit = targetUnit()
 	local nm = unit and UnitName(unit) or nil
@@ -1018,30 +1133,24 @@ function M.Detect()
 	if key and M.BOSSES[key] then
 		if M.cur ~= key then
 			M.cur = key
-			M.curLabel = M.BOSSES[key].label or nm
+			-- nom vu en jeu d'abord (francais sur le client francais), sinon le nom anglais de la table
+			M.curLabel = (SUI.locale == "fr" and nm) or M.BOSSES[key].label or nm
 			-- l'horloge est celle du COMBAT : changer de cible en combat ne la remet pas a zero
 			if not SUI.InCombat() then M.combatAt = nil end
-			M.armed = {}
-			M.narmed = 0
+			keepPulls() -- un pull lance avant de viser le boss continue son decompte
 			M.next = {}
 			M.warns = {}
 		end
+	elseif SUI.InCombat() and M.cur and M.cur ~= "pull" then
+		-- en combat, viser le tank, un add ou rien ne fait pas oublier le boss (barres et annonces gardees)
+		return
 	else
 		if M.cur then
 			M.cur = nil
 			M.curLabel = EMPTY
 			if not SUI.InCombat() then M.combatAt = nil end
 			-- les barres de PULL survivent : elles ne dependent pas du boss vise
-			local keep, n = {}, 0
-			local k
-			for k = 1, M.narmed do
-				if M.armed[k].pull then
-					n = n + 1
-					keep[n] = M.armed[k]
-				end
-			end
-			M.armed = keep
-			M.narmed = n
+			keepPulls()
 			M.next = {}
 			M.warns = {}
 		end
@@ -1052,7 +1161,7 @@ end
 function M.ShowMsg(main, sub)
 	local mf = M.msg
 	if not mf or not C.Get("bossmods.showmsg") then return end
-	mf.txt1:SetText(main or EMPTY)
+	mf.txt1:SetText(M.Tr(main) or EMPTY)
 	mf.txt2:SetText(sub or EMPTY)
 	mf:Show()
 	M.msgHideAt = GetTime() + 4
@@ -1114,7 +1223,7 @@ end
 
 function M.Announce(name, secs)
 	local chan = C.Get("bossmods.channel") or "self"
-	local text = L("msg.bossmods.soon", name, secs)
+	local text = L("msg.bossmods.soon", M.Tr(name), secs)
 	if C.Get("bossmods.showmsg") and M.msg then M.ShowMsg(name, text) end
 	local said = false
 	if chan == "raid" and GetNumRaidMembers() > 0 then
@@ -1399,7 +1508,7 @@ function M.Paint()
 			shown = shown + 1
 			local row = M["row" .. shown]
 			row:Show()
-			row.name:SetText(e.name)
+			row.name:SetText(M.Tr(e.name))
 			-- icone du sort (option) : texture du jeu ou point d'interrogation
 			if C.Get("bossmods.icons") ~= false and e.icon then
 				row.icon:SetTexture(e.icon)
@@ -1513,7 +1622,13 @@ function M.PullStart(secs, from)
 	M.narmed = 0
 	M.combatAt = nil
 	M.pullAnnounced = {}
-	tinsert(M.armed, { name = "PULL", endsAt = now + secs, ev = { dur = secs, t = secs }, phase = "lead", pull = true })
+	-- un pull de 3 s n'annonce pas "5" et "4" d'un coup
+	local n
+	for n = 1, 5 do
+		if n > secs then M.pullAnnounced[n] = true end
+	end
+	-- seul le lanceur ecrit le decompte en alerte de raid ; ceux qui le recoivent l'affichent pour eux
+	tinsert(M.armed, { name = "PULL", endsAt = now + secs, ev = { dur = secs, t = secs }, phase = "lead", pull = true, mine = (not from) or from == UnitName("player") })
 	M.narmed = 1
 	if M.win and M.win:IsShown() then M.Paint() end
 	if not M.pullAnnounced then
@@ -1541,7 +1656,7 @@ function M.PullTick(now)
 		if not e.goDone then
 			e.goDone = true
 			if C.Get("bossmods.pull") then
-				local chan = (GetNumRaidMembers() > 0) and "RAID_WARNING" or nil
+				local chan = (e.mine and GetNumRaidMembers() > 0) and "RAID_WARNING" or nil
 				if chan then SendChatMessage(L("msg.bossmods.pullgo"), chan) else SUI.Print(L("msg.bossmods.pullgo")) end
 				if C.Get("bossmods.sound") then PlaySoundFile("Sound\\Interface\\RaidWarning.wav") end
 			end
@@ -1560,7 +1675,7 @@ function M.PullTick(now)
 		return
 	end
 	local left = e.endsAt - now
-	local chan = (GetNumRaidMembers() > 0) and "RAID_WARNING" or nil
+	local chan = (e.mine and GetNumRaidMembers() > 0) and "RAID_WARNING" or nil
 	local n
 	for n = 1, 5 do
 		if left <= n and not M.pullAnnounced[n] then

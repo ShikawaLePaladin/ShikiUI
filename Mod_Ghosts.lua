@@ -151,6 +151,7 @@ end
 
 function M.Disable()
 	M.on = false
+	for i = 1, getn(EVENTS) do SUI.Off(EVENTS[i], M.OnEvent) end -- le routeur appelait encore le module coupe
 	SUI.Cancel(M.task)
 	M.task = nil
 	if M.win then M.win:Hide() end

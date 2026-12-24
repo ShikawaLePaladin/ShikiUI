@@ -121,6 +121,8 @@ function Layout.ApplyPreset(id, role)
 	-- Les elements LIES par defaut (castbar, buffs/debuffs joueur et cible) ne suivent les cadres que si
 -- aucune position enregistree ne fait obstacle : apres un reset complet on re-ecrit les liens explicites,
 -- ainsi ils se collent aux NOUVEAUX cadres au lieu de rester a leur ancienne place (chevauchements vus en jeu).
+	-- les positions d'un preset vont dans le mode Normal : ses liens aussi (appliques en mode Raid, ils n'allaient qu'au calque Raid)
+	Layout.presetWriting = true
 	if def.reset and Layout.WriteLink and Layout.GapOffsets then
 		local relink = {
 			-- la CHAINE d'origine : buffs au-dessus du cadre, armes au-dessus des buffs, debuffs joueur a gauche ;
@@ -154,6 +156,7 @@ function Layout.ApplyPreset(id, role)
 			end
 		end
 	end
+	Layout.presetWriting = nil
 	if type(def.rpos) == "table" then
 		-- (2026-11-20) les valeurs rpos sont des FRACTIONS de l'ecran ({0.0-1.0, 0.0-1.0}) : converties au
 		-- moment de l'application pour etre resolues sur TOUTES les resolutions (les anciennes valeurs
@@ -516,14 +519,14 @@ local function follow(key, depth)
 end
 
 local origApply = Layout.Apply
-function Layout.Apply(key)
+function Layout.Apply(key, keepAnchor)
 	local it = Layout.items[key]
 	if not it then return end
 	if Layout.LinkedParent(key) then
 		if it.lkPlaced and SUI.InCombat() then Layout.Defer() else placeLinked(key, it) end
 	else
 		it.lkPlaced = nil
-		origApply(key)
+		origApply(key, keepAnchor) -- keepAnchor transmis : l'ancrage etait perdu ici et les cadres sortaient de l'ecran
 	end
 	follow(key, 0)
 end
@@ -569,6 +572,7 @@ local function linkKey(child, parent, code, mode)
 end
 
 local function writeMode()
+	if Layout.presetWriting then return "normal" end
 	local m = C.mode
 	if m and m ~= "normal" then return m end
 	return "normal"
@@ -916,12 +920,14 @@ function Layout.Rescue(f, l, b, sc)
 	local sw, sh = Layout.ScreenSize()
 	if not sw or not sh or sw <= 1 or sh <= 1 then return l, b, false end
 	local done = false
-	if l > sw - Layout.EDGE and l + w * sc > sw then
-		l = math.max(0, sw - Layout.EDGE_PAD - w * sc)
+	-- coin hors de l'ecran, OU cadre qui depasse le bord de plus d'un quart de sa taille (agrandi par l'echelle generale)
+	local ow, oh = w * sc, h * sc
+	if (l > sw - Layout.EDGE and l + ow > sw) or (l + ow > sw + math.max(Layout.EDGE, ow * 0.25)) then
+		l = math.max(0, sw - Layout.EDGE_PAD - ow)
 		done = true
 	end
-	if b > sh - Layout.EDGE and b + h * sc > sh then
-		b = math.max(0, sh - Layout.EDGE_PAD - h * sc)
+	if (b > sh - Layout.EDGE and b + oh > sh) or (b + oh > sh + math.max(Layout.EDGE, oh * 0.25)) then
+		b = math.max(0, sh - Layout.EDGE_PAD - oh)
 		done = true
 	end
 	return l, b, done

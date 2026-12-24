@@ -335,7 +335,8 @@ function M.Start(names, quiet)
 		if not quiet then SUI.Print(L("msg.market.needah")) end
 		return
 	end
-	if au.scan or au.loc then
+	-- recherche, achat en cours ou fenetre de confirmation ouverte : la liste appartient a l'hotel des ventes
+	if au.scan or au.loc or au.dlg then
 		if not quiet then SUI.Print(L("msg.market.busy")) end
 		return
 	end
@@ -356,26 +357,17 @@ function M.OnList()
 	total = total or 0
 	sc.pages = floor((total + PAGE - 1) / PAGE)
 	if sc.pages < 1 then sc.pages = 1 end
+	-- requete suivante envoyee par le tick (un second evenement pour la meme page n'est plus lu comme la page suivante)
 	if sc.page + 1 < sc.pages then
 		sc.page = sc.page + 1
 		sc.state = "query"
 		sc.sentAt = GetTime()
-		if canQuery() then
-			sendQuery(sc.page, sc.names and sc.names[sc.ni])
-			sc.state = "wait"
-			sc.sentAt = GetTime()
-		end
 		M.dirtyBar = true
 	elseif sc.names and sc.ni < getn(sc.names) then
 		sc.ni = sc.ni + 1
 		sc.page = 0
 		sc.state = "query"
 		sc.sentAt = GetTime()
-		if canQuery() then
-			sendQuery(0, sc.names[sc.ni])
-			sc.state = "wait"
-			sc.sentAt = GetTime()
-		end
 		M.dirtyBar = true
 	else
 		M.Finish(false)
@@ -1043,6 +1035,8 @@ end
 function M.SnipeTick()
 	local au = SUI.Auction
 	if M.sc or not (au and au.open) or M.WatchCount() == 0 then return end
+	-- interface Blizzard affichee : le sniper remplacerait la liste que le joueur parcourt
+	if au.view == "blizzard" or au.scan or au.loc or au.dlg or au.q then return end
 	local names = {}
 	for _, it in pairs(M.WatchList()) do tinsert(names, it.n) end
 	tsort(names)

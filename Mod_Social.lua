@@ -570,8 +570,8 @@ function M.Enable()
 	if not M.watching then
 		M.watching = true
 		C.Watch("social.", M.OnKey)
-		SUI.On("PLAYER_REGEN_ENABLED", M.OnRegen)
 	end
+	SUI.On("PLAYER_REGEN_ENABLED", M.OnRegen) -- a chaque activation : Disable le retire
 	M.Rewire()
 end
 

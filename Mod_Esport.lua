@@ -375,8 +375,8 @@ function M.Enable()
 	if SUI.Api.superwow then
 		SUI.On("UNIT_CASTEVENT", M.OnCastEvent)
 	else
-		SUI.On("CHAT_MSG_SPELL_PERIODIC_FRIENDLYPLAYER_DAMAGE", M.OnLog)
-		SUI.On("CHAT_MSG_SPELL_PERIODIC_PARTY_DAMAGE", M.OnLog)
+		-- "X subit les effets de Y" d'un joueur ENNEMI arrive sur HOSTILEPLAYER (les allies n'ont rien a faire dans la liste ennemie)
+		SUI.On("CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_DAMAGE", M.OnLog)
 		SUI.On("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE", M.OnLog)
 	end
 	M.EnsureTask()
@@ -394,6 +394,7 @@ function M.Disable()
 	SUI.Off("CHAT_MSG_SPELL_PERIODIC_FRIENDLYPLAYER_DAMAGE", M.OnLog)
 	SUI.Off("CHAT_MSG_SPELL_PERIODIC_PARTY_DAMAGE", M.OnLog)
 	SUI.Off("CHAT_MSG_SPELL_PERIODIC_CREATURE_DAMAGE", M.OnLog)
+	SUI.Off("CHAT_MSG_SPELL_PERIODIC_HOSTILEPLAYER_DAMAGE", M.OnLog)
 	SUI.Cancel(M.task)
 	M.task = nil
 	M.Close()

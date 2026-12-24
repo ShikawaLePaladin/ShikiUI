@@ -34,6 +34,7 @@ M.hex = {}             -- jeton de classe -> "rrggbb"
 M.loc2tok = nil        -- classe localisee -> jeton (si le client donne LOCALIZED_CLASS_NAMES_*)
 M.unread = {}
 M.hist = {}
+M.hcol = {}   -- couleurs des lignes de l'historique (r, g, b a la suite)
 M.hpos = {}
 M.hcnt = {}
 M.skip = {}            -- index -> true : fenetre non traitee (journal de combat)
@@ -571,10 +572,18 @@ end
 function M.Wrapped(self, text, a1, a2, a3, a4, a5, a6)
 	local o = self.suiOrig
 	if M.on then
+		local before = M.hpos[self:GetID() or 0]
 		local ok, res = pcall(M.Process, self, text)
 		if ok then
 			if res == false then return end
 			text = res
+			-- couleur de la ligne gardee avec l'historique (pour la remettre si la fenetre est videe)
+			local id = self:GetID()
+			local hc = id and M.hcol[id]
+			if hc and M.hpos[id] ~= before then
+				local q = M.hpos[id] * 3
+				hc[q - 2], hc[q - 1], hc[q] = a1 or 1, a2 or 1, a3 or 1
+			end
 		else
 			SUI.Report("chat", res)
 		end
@@ -586,6 +595,25 @@ function M.WrapFrame(f)
 	if f.suiOrig then return end
 	f.suiOrig = f.AddMessage
 	f.AddMessage = M.Wrapped
+end
+
+-- Remet dans la fenetre i les dernieres lignes de l'historique (apres un SetMaxLines, qui vide la fenetre)
+function M.Replay(i, maxl)
+	local f, ring, n = M.frames[i], M.hist[i], M.hcnt[i]
+	if not f or not ring or not n or n == 0 then return end
+	local add = f.suiOrig or f.AddMessage
+	if n > maxl then n = maxl end
+	local hc = M.hcol[i] or {}
+	local p = M.hpos[i] - n
+	for k = 1, n do
+		p = p + 1
+		if p < 1 then p = p + HIST_MAX elseif p > HIST_MAX then p = p - HIST_MAX end
+		local s = ring[p]
+		if s then
+			local q = p * 3
+			pcall(add, f, s, hc[q - 2] or 1, hc[q - 1] or 1, hc[q] or 1)
+		end
+	end
 end
 
 -- ---------------------------------------------------------------- copie
@@ -795,7 +823,7 @@ function M.RefreshBar()
 	local f2 = M.frames[2]
 	local two = false
 	if M.bar2 and M.cfg.tabs2 and f2 and f2:IsShown() then
-		local _, _, _, _, _, _, shown2, docked2 = GetChatWindowInfo(2)
+		local _, _, _, _, _, _, shown2, _, docked2 = GetChatWindowInfo(2) -- 1.12 : ..., shown, locked, docked
 		two = (shown2 and not docked2) or false
 	end
 	local b2set = (type(M.cfg.tab2set) == "table") and M.cfg.tab2set or M.TAB2_DEF
@@ -962,8 +990,9 @@ function M.ApplyOptions()
 		local ml = 128
 		if M.on then ml = cfg.maxlines end
 		if (f.suiMax or 128) ~= ml then
-			f:SetMaxLines(ml)
+			f:SetMaxLines(ml) -- vide la fenetre (comportement du jeu) : on remet ensuite les lignes gardees par l'historique
 			f.suiMax = ml
+			M.Replay(i, ml)
 		end
 		-- taille du texte : 0 = celle du client (relue avant le premier changement, remise quand le reglage revient a 0 ou le module est coupe)
 		local setFont = getglobal("FCF_SetChatWindowFontSize")
@@ -1208,6 +1237,7 @@ function M.Build()
 		local ring = {}
 		for k = 1, HIST_MAX do ring[k] = false end
 		M.hist[i] = ring
+		M.hcol[i] = {}
 		M.hpos[i] = 0
 		M.hcnt[i] = 0
 		M.unread[i] = 0

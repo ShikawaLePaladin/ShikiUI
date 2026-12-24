@@ -186,6 +186,7 @@ function M.CheckAggro(now, combat)
 	if combat and UnitExists("target") and UnitCanAttack("player", "target") and UnitExists("targettarget") then
 		local holder = UnitName("targettarget")
 		local mine = (holder == M.player)
+		if mine then M.tanked = true end
 		if M.holding == true and not mine and c.aggro then
 			M.Alert("aggro", L("msg.tanktools.lost", UnitName("target") or EMPTY, holder or EMPTY), now)
 		end
@@ -195,19 +196,35 @@ function M.CheckAggro(now, combat)
 	end
 end
 
--- Aggro pris par un allie : un monstre cible par un membre du groupe/raid vise un autre joueur que moi (meme si ce n'est pas ma cible).
+-- Aggro pris par un allie : un monstre qui me visait (je le tenais) vise maintenant un autre joueur, meme si ce n'est pas ma cible.
+-- Seulement si j'ai tenu l'aggro pendant ce combat : en raid, le boss vise toujours le tank principal (alerte en boucle sinon).
+M.held = {}
 function M.CheckAllies(now, combat)
-	if not combat or not M.cfg.aggro then return end
+	if not combat then
+		if M.tanked then
+			M.tanked = nil
+			for k in pairs(M.held) do M.held[k] = nil end
+		end
+		return
+	end
+	if not M.cfg.aggro or not M.tanked then return end
 	local n, pre = GetNumRaidMembers(), "raid"
 	if n == 0 then n, pre = GetNumPartyMembers(), "party" end
 	for i = 1, n do
-		local u = pre .. i
-		local mob = u .. "target"
+		local mob = pre .. i .. "target"
 		if UnitExists(mob) and UnitCanAttack("player", mob) and not UnitIsDead(mob) and UnitExists(mob .. "target") then
 			local h = mob .. "target"
-			if UnitIsPlayer(h) and not UnitIsUnit(h, "player") and UnitAffectingCombat(mob) then
-				M.Alert("aggro2", L("msg.tanktools.lost", UnitName(mob) or EMPTY, UnitName(h) or EMPTY), now)
-				return
+			-- cle du monstre : GUID avec SuperWoW (deux monstres du meme nom), sinon le nom
+			local _, guid = UnitExists(mob)
+			local key = guid or UnitName(mob)
+			if key then
+				if UnitIsUnit(h, "player") then
+					M.held[key] = true
+				elseif M.held[key] and UnitIsPlayer(h) and UnitAffectingCombat(mob) then
+					M.held[key] = nil
+					M.Alert("aggro2", L("msg.tanktools.lost", UnitName(mob) or EMPTY, UnitName(h) or EMPTY), now)
+					return
+				end
 			end
 		end
 	end
