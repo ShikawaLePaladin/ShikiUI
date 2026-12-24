@@ -830,7 +830,8 @@ function Layout.Apply(key, keepAnchor)
 	local it = Layout.items[key]
 	if not it then return end
 	local f = it.frame
-	local l, b, s = SUI.Config.GetPos(Layout.ReadKey(key))
+	local rk = Layout.ReadKey(key)
+	local l, b, s = SUI.Config.GetPos(rk)
 	local oldsc = f:GetScale() or 1
 	local sc = SUI.Config.Get("ui.scale") * (s or 1)
 	if type(it.mul) == "function" then      -- echelle propre au module (ex. micro-menu), combinee a celle du Mover
@@ -838,11 +839,16 @@ function Layout.Apply(key, keepAnchor)
 		if type(m) == "number" and m > 0 then sc = sc * m end
 	end
 	f:SetScale(sc)
+	-- centre / bord droit / bord haut memorises : relus APRES la nouvelle echelle (ils dependent de la taille a l'ecran du cadre)
+	local pe = SUI.Config.cur and SUI.Config.cur.pos and SUI.Config.cur.pos[rk]
+	local bound = type(pe) == "table" and (type(pe.cx) == "number" or type(pe.rx) == "number" or type(pe.ty) == "number")
+	if bound and math.abs(oldsc - sc) > 0.001 then l, b = SUI.Config.GetPos(rk) end
 	f:ClearAllPoints()
 	local rescued = false
 	if l and Layout.Rescue then l, b, rescued = Layout.Rescue(f, l, b, sc) end     -- Layouts.lua (absent des versions autonomes)
 	if l then
-		if keepAnchor and not rescued and it.point and math.abs(oldsc - sc) > 0.001 then
+		-- seulement quand l'echelle generale change (pas a un changement de profil), et pas pour un cadre centre / colle a un bord
+		if keepAnchor and Layout.scaleChanging and not bound and not rescued and it.point and math.abs(oldsc - sc) > 0.001 then
 			-- le coin bas-gauche enregistre ne bouge pas a l'ecran : recale par l'ecart d'ancrage entre les deux echelles
 			local fw = (f:GetWidth() or 0)
 			local fh = (f:GetHeight() or 0)
@@ -854,7 +860,10 @@ function Layout.Apply(key, keepAnchor)
 			-- son ancre etait a (l + fw*oldsc*ax, b + fh*oldsc*ay) en unites UIParent ; on la preserve
 			local nl = l + fw * (oldsc - sc) * ax
 			local nb = b + fh * (oldsc - sc) * ay
+			-- la nouvelle place reste a l'ecran et est enregistree (sinon l'ApplyAll suivant ramenait l'ancien coin)
+			if Layout.Rescue then nl, nb = Layout.Rescue(f, nl, nb, sc) end
 			f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", nl / sc, nb / sc)
+			if Layout.WriteKey and type(pe) == "table" then SUI.Config.SetPos(Layout.WriteKey(key), nl, nb, s) end
 		else
 			f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l / sc, b / sc)
 		end
@@ -900,7 +909,10 @@ local function onThemeKey(key, value)
 		Layout.UpdateLock()
 		T.RefreshAccent()
 	elseif key == "ui.scale" then
-		Layout.ApplyAll()
+		Layout.scaleChanging = true
+		local ok, err = pcall(Layout.ApplyAll)
+		Layout.scaleChanging = nil
+		if not ok then SUI.Report("layout scale", err) end
 	elseif key == "pos" then
 		applySoon()
 	elseif key == "ui.locked" then

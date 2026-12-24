@@ -131,11 +131,13 @@ local function paintCell(fs, key, text)
 	fs:SetWidth(200)
 end
 
-function M.ApplyOptions()
+function M.ApplyOptions(fromTick)
 	if not M.win then return end
-	M.ReadConfig()
-	-- scale (70-160) : combine a l'echelle generale et a celle du Mover (it.mul, pose dans Build)
-	SUI.Layout.Apply("datatext.win")
+	if fromTick ~= true then
+		M.ReadConfig()
+		-- scale (70-160) : combine a l'echelle generale et a celle du Mover (it.mul, pose dans Build)
+		SUI.Layout.Apply("datatext.win")
+	end
 	-- cellules creees une fois par bloc (pool) : on montre les actives dans l'ordre de BLOCKS
 	local x = 0
 	local wide = 0
@@ -166,7 +168,8 @@ function M.ApplyOptions()
 			fs:ClearAllPoints()
 			fs:SetPoint("LEFT", M.win, "LEFT", 6 + x, 0)
 			fs:SetHeight(16)
-			local text = e.fn()
+			local text = (M.tickTxt and M.tickTxt[e.key]) or e.fn()
+			fs.lastTxt = text
 			paintCell(fs, e.key, text)
 			local w = fs:GetStringWidth() + 24
 			fs:SetWidth(w)
@@ -193,9 +196,23 @@ function M.ApplyOptions()
 	end
 end
 
+-- chaque seconde : relit les textes ; la mise en page (et la position) n'est refaite que si un texte a change
+M.tickTxt = {}
 function M.Tick()
 	if not M.active or not M.win or not M.win:IsShown() then return end
-	M.ApplyOptions()
+	local changed = false
+	local txt = M.tickTxt
+	for i = 1, getn(M.BLOCKS) do
+		local e = M.BLOCKS[i]
+		local fs = M.cells[e.key]
+		if cfg[e.key] then
+			local t = e.fn()
+			txt[e.key] = t
+			if not fs or fs.lastTxt ~= t then changed = true end
+		end
+	end
+	if changed then M.ApplyOptions(true) end
+	for k in pairs(txt) do txt[k] = nil end
 end
 
 function M.Activate()

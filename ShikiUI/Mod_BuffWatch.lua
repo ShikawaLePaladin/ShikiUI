@@ -94,16 +94,20 @@ function M.Scan()
 	local tip = ensureTip()
 	local found, nb = {}, 0
 	if tip then
-		local ub = getglobal("UnitBuff")
+		-- buffs du joueur par GetPlayerBuff : nom par l'infobulle, duree restante par GetPlayerBuffTimeLeft
+		-- (la ligne 2 de l'infobulle est la DESCRIPTION du buff : "Endurance de 54" donnait "54s")
+		local gpb, gpt, gpl = getglobal("GetPlayerBuff"), getglobal("GetPlayerBuffTexture"), getglobal("GetPlayerBuffTimeLeft")
 		for i = 1, 32 do
-			local tex = ub and ub("player", i)
+			if not gpb then break end
+			local bi = gpb(i - 1, "HELPFUL")
+			if not bi or bi < 0 then break end
+			local tex = gpt and gpt(bi)
 			if not tex then break end
 			tip:SetOwner(UIParent, "ANCHOR_NONE")
-			tip:SetUnitBuff("player", i)
+			tip:SetPlayerBuff(bi)
 			local fs1 = getglobal("ShikiUI_BWTipTextLeft1")
-			local fs2 = getglobal("ShikiUI_BWTipTextLeft2")
 			local nm = fold(fs1 and fs1:GetText())
-			local left = parseLeft(fs2 and fs2:GetText())
+			local left = gpl and floor(gpl(bi) or 0) or 0
 			nb = nb + 1
 			for j = 1, getn(M.LIST) do
 				local e = M.LIST[j]
@@ -125,6 +129,15 @@ end
 function M.Paint()
 	if not M.win then return end
 	local list = M.WatchList()
+	-- icones des buffs retires de la liste : cachees (sinon elles restent sous la nouvelle disposition)
+	local k, ic
+	for k, ic in pairs(M.icons) do ic.inList = nil end
+	for i = 1, getn(list) do
+		if M.icons[list[i].key] then M.icons[list[i].key].inList = true end
+	end
+	for k, ic in pairs(M.icons) do
+		if not ic.inList then ic:Hide() end
+	end
 	local size = cfg.size
 	local w = max(getn(list), 1) * (size + 4) + 10
 	M.win:SetWidth(w)

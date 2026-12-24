@@ -342,7 +342,8 @@ end
 local function copyPos(src)
 	local out = {}
 	for k, e in pairs(src) do
-		if type(e) == "table" then out[k] = { l = e.l, b = e.b, s = e.s } end
+		-- cx / rx / ty (cadre centre, colle a droite, colle en haut) gardes aussi : Annuler decalait le HUD de la moitie de sa largeur
+		if type(e) == "table" then out[k] = { l = e.l, b = e.b, s = e.s, cx = e.cx, rx = e.rx, ty = e.ty } end
 	end
 	return out
 end

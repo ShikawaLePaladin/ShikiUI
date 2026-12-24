@@ -157,7 +157,13 @@ end
 function M.ParseMoney(text)
 	if type(text) ~= "string" then return nil end
 	local total, found = 0, false
-	for num, unit in string.gfind(slower(text), "(%d+%.?%d*)%s*([gsc]?)") do
+	-- saisie francaise : "12,5po", "50pa", "3pc" (pieces d'or / d'argent / de cuivre)
+	local t = slower(text)
+	t = string.gsub(t, "(%d),(%d)", "%1.%2")
+	t = string.gsub(t, "po", "g")
+	t = string.gsub(t, "pa", "s")
+	t = string.gsub(t, "pc", "c")
+	for num, unit in string.gfind(t, "(%d+%.?%d*)%s*([gsc]?)") do
 		local v = tonumber(num)
 		if v then
 			found = true
@@ -383,11 +389,28 @@ function M.ReadPage()
 end
 
 -- Statistiques et prix propose (encheres des autres joueurs avec un prix de rachat seulement).
+-- ligne comptee dans les prix : si au moins une ligne porte EXACTEMENT le nom cherche, seules celles-la comptent
+-- ("Potion de soins" ne prend plus le prix de "Potion de soins mineure")
+function M.StatRow(i, exactOnly)
+	if not (M.rUnit[i] > 0 and M.rOwn[i] ~= M.me) then return false end
+	if exactOnly and slower(M.rName[i] or "") ~= M.qlow then return false end
+	return true
+end
+
 function M.Stats()
 	local low, nb = nil, 0
 	local seq = 0
+	local exactOnly = false
+	if M.qlow and M.qlow ~= "" then
+		for i = 1, M.n do
+			if slower(M.rName[i] or "") == M.qlow then
+				exactOnly = true
+				break
+			end
+		end
+	end
 	for i = 1, M.n do
-		if M.rUnit[i] > 0 and M.rOwn[i] ~= M.me then
+		if M.StatRow(i, exactOnly) then
 			nb = nb + 1
 			if not low then low = M.rUnit[i] end
 		end
@@ -398,7 +421,7 @@ function M.Stats()
 	if nb > 0 then
 		local target = floor((nb + 1) / 2)
 		for i = 1, M.n do
-			if M.rUnit[i] > 0 and M.rOwn[i] ~= M.me then
+			if M.StatRow(i, exactOnly) then
 				seq = seq + 1
 				if seq == target then
 					M.med = M.rUnit[i]
@@ -885,6 +908,8 @@ function M.Search(name)
 	if (name == "" and not M.HasFilter()) or string.len(name) > 63 then SUI.Print(L("msg.auction.noname")) return false end
 	M.StopLocate()
 	if M.scan then M.StopScan(false) end
+	-- un scan du marche (ou le sniper) lit la meme liste : on l'arrete, sinon chacun prenait les pages de l'autre
+	if SUI.Market and SUI.Market.sc and SUI.Market.Stop then SUI.Market.Stop(true) end
 	M.Clear()
 	M.query = name
 	M.qlow = slower(name)
@@ -937,12 +962,8 @@ function M.OnList()
 		M.state = "query"
 		M.sentAt = GetTime()
 		M.dirty = true
-		-- page suivante tout de suite si le client l'autorise (le delai de 5 s est supprime par AuctionQueryThrottle) : on n'attend pas le tick
-		if CanSendAuctionQuery() then
-			M.SendQuery(M.page)
-			M.state = "wait"
-			M.sentAt = GetTime()
-		end
+		-- page suivante envoyee par le tick (0,3 s), plus ici : le jeu envoie parfois DEUX evenements pour la meme page,
+		-- le second etait alors lu comme la page suivante (pages comptees deux fois, derniere page jamais lue)
 	else
 		M.StopScan(true)
 	end
@@ -1014,6 +1035,7 @@ end
 
 function M.BeginLocate(d)
 	if M.scan then SUI.Print(L("msg.auction.busy")) return false end
+	if SUI.Market and SUI.Market.sc and SUI.Market.Stop then SUI.Market.Stop(true) end -- l'achat a besoin de la liste pour lui seul
 	M.StopLocate()
 	d.state, d.sentAt, d.tries, d.curPage = "query", GetTime(), 0, d.page
 	M.loc = d

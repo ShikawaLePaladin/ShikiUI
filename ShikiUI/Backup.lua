@@ -17,7 +17,7 @@ SUI.Backup = B
 local getn, tinsert, tremove = table.getn, table.insert, table.remove
 
 B.MAXMANUAL = 30
-B.SAFE = { wizard = true, reset = true, delete = true, restore = true }
+B.SAFE = { wizard = true, reset = true, delete = true, restore = true, copy = true }
 
 local function copyT(t)
 	local c = {}
@@ -87,7 +87,9 @@ function B.Rotate()
 	local keep = C.Get("backup.keep") or 6
 	local n, m = 0, 0
 	for i = getn(list), 1, -1 do
-		if list[i].reason == "manual" then
+		-- instantanes manuels ET de securite (avant suppression, remise a zero...) : leur propre limite, jamais chasses
+		-- par les sauvegardes automatiques de deconnexion (le seul instantane d'un profil supprime disparaissait apres 6 sessions)
+		if list[i].reason == "manual" or B.SAFE[list[i].reason] then
 			m = m + 1
 			if m > B.MAXMANUAL then tremove(list, i) end
 		else

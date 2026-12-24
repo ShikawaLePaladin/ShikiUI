@@ -1037,10 +1037,13 @@ function M.Recs(c, z, ctx)
 			if not c then c, z = Cx.MapCur() end
 			local g = M.GiverRec(Cx, c, z, ctx)
 			for i = 1, g and getn(g) or 0 do tinsert(out, g[i]) end
-			if ctx == nil then M.ZoneLabel() end
+			-- la carte du monde passe ctx = "map" : la ligne d'info de la zone n'apparaissait qu'apres un clic sur le bandeau
+			if ctx ~= "mini" then M.ZoneLabel() end
 		else
 			M.GiverStart()
 		end
+	elseif ctx ~= "mini" and M.zlabel then
+		M.zlabel:SetText("")
 	end
 	return out
 end
@@ -1415,6 +1418,7 @@ function M.Row(i)
 	b:EnableMouse(true)
 	b.txt = T.Text(b, 11, T.c.warn, "LEFT")
 	b.txt:SetPoint("LEFT", b, "LEFT", 0, 0)
+	b.txt:SetHeight(13) -- une seule ligne (coupee par "...") : un long titre francais passait sur 2 lignes et chevauchait les objectifs
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b:SetScript("OnClick", function() M.OnTitle(this, arg1) end)
 	if SUI.Mover and SUI.Mover.QuickDrag then
@@ -2146,6 +2150,7 @@ end
 
 function M.Disable()
 	M.on = false
+	if M.zlabel then M.zlabel:SetText("") end
 	M.ArrowSync()
 	M.RingButton()
 	M.LogSync()

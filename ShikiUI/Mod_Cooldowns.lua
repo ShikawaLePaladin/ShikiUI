@@ -39,7 +39,15 @@ local function hookedSetTimer(cf, start, dur, enable)
 	if not M.active or type(cf) ~= "table" then return end
 	if cf.suiOwn then return end      -- balayage des barres ShikiUI : elles affichent deja leur propre chiffre (sinon 2 timers)
 	if type(start) == "number" and start > 0 and type(dur) == "number" and dur > 0 then
-		M.watched[cf] = { start = start, dur = dur }
+		-- une table par cadre, reutilisee (le jeu rappelle SetTimer pour chaque bouton a chaque GCD)
+		M.wpool = M.wpool or {}
+		local w = M.wpool[cf]
+		if not w then
+			w = {}
+			M.wpool[cf] = w
+		end
+		w.start, w.dur = start, dur
+		M.watched[cf] = w
 	else
 		M.watched[cf] = nil          -- recharge finie / annulee / remise a zero par le jeu (ex. Holy Shock par Crusader Strike)
 		local t = M.texts[cf]

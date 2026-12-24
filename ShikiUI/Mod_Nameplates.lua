@@ -953,9 +953,12 @@ function M.UpdateName(s, plate)
 	local nm = plate.suiName and plate.suiName:GetText() or EMPTY
 	local lv = (cfg.level and plate.suiLevel) and plate.suiLevel:GetText() or nil
 	local Q = SUI.QuestTrack
-	local qk = (Q and Q.MarkWanted and Q.MarkWanted()) and (nm .. "|" .. (s.guid or EMPTY) .. "|" .. Q.ver) or false
-	if qk ~= s.lastQ then
-		s.lastQ = qk
+	-- comparaison champ par champ : plus de chaine "nom|guid|version" construite pour chaque plaque 10 fois par seconde
+	local want = (Q and Q.MarkWanted and Q.MarkWanted()) and true or false
+	local qg, qv = want and (s.guid or EMPTY) or nil, want and Q.ver or nil
+	if want ~= s.lastQw or nm ~= s.lastQn or qg ~= s.lastQg or qv ~= s.lastQv then
+		s.lastQw, s.lastQn, s.lastQg, s.lastQv = want, nm, qg, qv
+		local qk = want
 		if qk and Q.UnitObjective(nm, s.guid) then
 			s.qTex:SetTexture(Q.MARK_TEX)
 			s.qTex:ClearAllPoints()

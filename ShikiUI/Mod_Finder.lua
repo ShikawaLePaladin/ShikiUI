@@ -862,7 +862,7 @@ function M.ChanAllowed(chan)
 	if ok ~= nil then return ok end
 	local lo = slower(chan)
 	ok = true
-	if sfind(lo, "guildrecruit", 1, true) or sfind(lo, "defense", 1, true) or sfind(lo, "recrutement", 1, true) then ok = false end
+	if sfind(lo, "guildrecruit", 1, true) or sfind(lo, "fense", 1, true) or sfind(lo, "recrutement", 1, true) then ok = false end -- "fense" : DefenseLocale / DéfenseLocale
 	local skip = C.Get("finder.chanskip") or ""
 	if ok and skip ~= "" then
 		local n = split(skip, ";", TMP)
@@ -2527,7 +2527,8 @@ function M.PostChannels()
 	if not best then
 		for i = 1, n do
 			local nm = pch[i].name
-			if sfind(nm, "lookingforgroup", 1, true) or sfind(nm, "lfg", 1, true) then best = i break end
+			local lnm = slower(nm)
+			if sfind(lnm, "lookingforgroup", 1, true) or sfind(lnm, "lfg", 1, true) or sfind(lnm, "recherche", 1, true) then best = i break end
 		end
 	end
 	if M.ps.ch > n or M.ps.ch < 1 or not M.chSet then

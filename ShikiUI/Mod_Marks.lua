@@ -56,6 +56,12 @@ end
 function M.Scan()
 	if not M.on or not M.bar or not M.bar:IsShown() then return end
 	local now = GetTime()
+	-- le groupe a change depuis l'ouverture (raid rejoint, membres en plus) : on refait la liste des unites
+	local sig = GetNumRaidMembers() * 10 + GetNumPartyMembers()
+	if sig ~= M.rosterSig then
+		M.rosterSig = sig
+		M.nunits = buildUnits()
+	end
 	local i
 	for i = 1, M.nunits do
 		local u = units[i]

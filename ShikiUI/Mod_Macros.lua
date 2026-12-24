@@ -768,10 +768,16 @@ function M.GetPlan(cname, text)
 	local p = ct[text]
 	if p then return p end
 	if p == false then
-		local e = M.errs[cname][text]
-		return nil, e[1], e[2]
+		local e = M.errs[cname] and M.errs[cname][text]
+		if e then return nil, e[1], e[2] end
 	end
-	if M.cacheN > 800 then M.ClearCache() ; ct = M.cache[cname] or ct end
+	-- cache plein : on repart de tables neuves (l'ancienne table d'erreurs n'existait plus -> erreur Lua en boucle)
+	if M.cacheN > 800 then
+		M.ClearCache()
+		ct = {}
+		M.cache[cname] = ct
+	end
+	if not M.errs[cname] then M.errs[cname] = {} end
 	local plan, key, a = M.Parse(cname, text)
 	M.cacheN = M.cacheN + 1
 	if not plan then
@@ -2095,6 +2101,8 @@ function M.UISave()
 		ok, err = pcall(EditMacro, U.sel, nil, nil, text)
 	else
 		ok, err = pcall(EditMacro, U.sel, name, M.IconIndex(U.tex), text)
+		-- renommer retrie la liste : EditMacro renvoie le nouvel emplacement (sinon la prochaine sauvegarde ecrasait une autre macro)
+		if ok and type(err) == "number" and err > 0 then U.sel = err end
 	end
 	if not ok then
 		SUI.Report("macros save", err)

@@ -385,6 +385,12 @@ function U.UpdateIcons(f)
 	elseif ind.comb then
 		ind.comb:Hide()
 	end
+	-- le marqueur de quete se place apres les indicateurs (il etait dessous)
+	f.indX = x
+	if f.qTex then
+		f.qTex:ClearAllPoints()
+		f.qTex:SetPoint("BOTTOMLEFT", f, "TOPLEFT", x + 2, 1)
+	end
 end
 
 -- ---------------------------------------------------------------- portrait
@@ -602,6 +608,7 @@ function U.UpdatePower(f)
 	local max = UnitManaMax(unit)
 	if not cfg.showpower or max <= 0 or f.dead or f.offline or not f.live then
 		f.pw:Hide()
+		f.lpw = UnitMana(unit) -- sinon le sondage (focus, cible de la cible) croit la puissance changee a chaque passage
 		return
 	end
 	f.pw:Show()
@@ -652,7 +659,7 @@ function U.UpdateQuestMark(f, unit, name)
 			f.qTex:SetWidth(14)
 			f.qTex:SetHeight(14)
 			f.qTex:SetTexture(Q.MARK_TEX)
-			f.qTex:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 2, 1)
+			f.qTex:SetPoint("BOTTOMLEFT", f, "TOPLEFT", (f.indX or 0) + 2, 1)
 		end
 		f.qTex:Show()
 	elseif f.qTex then
@@ -1023,9 +1030,15 @@ local function pollOne(f)
 	if not want or not UnitExists(unit) then return end
 	local hp, mx, nm = UnitHealth(unit), UnitHealthMax(unit), UnitName(unit)
 	local pw = f.noPower and 0 or UnitMana(unit)
-	if hp ~= f.lhp or mx ~= f.lmx or nm ~= f.lnm or (not f.noPower and pw ~= f.lpw) then
+	if nm ~= f.lnm or (hp <= 0) ~= ((f.lhp or 1) <= 0) then
+		-- autre unite, ou mort / resurrection : tout est a refaire (nom, portrait, auras...)
 		if nm ~= f.lnm then f.snap = true end
 		f.dAll = true
+		U.dirty = true
+	elseif hp ~= f.lhp or mx ~= f.lmx or (not f.noPower and pw ~= f.lpw) then
+		-- meme unite : seulement la vie et la puissance (le portrait 3D n'est plus relance 5 fois par seconde)
+		if hp ~= f.lhp or mx ~= f.lmx then f.dHp = true end
+		if not f.noPower and pw ~= f.lpw then f.dPw = true end
 		U.dirty = true
 	elseif f.auTex and f.cf.auras ~= "off" then
 		f.auTick = (f.auTick or 0) + 1
@@ -1117,7 +1130,8 @@ local function onClick()
 end
 
 function U.OpenMenu(f)
-	local name = (f.unit == "player") and "PlayerFrameDropDown" or ((f.unit == "target") and "TargetFrameDropDown" or nil)
+	local name = (f.unit == "player") and "PlayerFrameDropDown" or ((f.unit == "target") and "TargetFrameDropDown"
+		or ((f.unit == "pet") and "PetFrameDropDown" or nil))
 	local dd = name and getglobal(name)
 	if dd and ToggleDropDownMenu then
 		pcall(ToggleDropDownMenu, 1, nil, dd, "cursor")

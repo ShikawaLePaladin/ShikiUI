@@ -217,7 +217,14 @@ function M.Step()
 		M.Wait()
 		return
 	end
-	if (not skip) and C.Get("mail.deleteempty") and money == 0 and not hasItem and not text and filt ~= "money" then
+	-- 11e retour de GetInboxHeaderInfo = "lettre deja copiee en objet", PAS le texte : on lit le vrai texte de la lettre
+	-- (sinon toute lettre personnelle sans or ni objet etait supprimee)
+	local body = nil
+	if (not skip) and C.Get("mail.deleteempty") and money == 0 and not hasItem and filt ~= "money" then
+		body = GetInboxText and GetInboxText(i)
+	end
+	if (not skip) and C.Get("mail.deleteempty") and money == 0 and not hasItem and not text and filt ~= "money"
+		and body == "" then -- texte inconnu (nil) : on garde la lettre
 		DeleteInboxItem(i)
 		M.Wait()
 		return

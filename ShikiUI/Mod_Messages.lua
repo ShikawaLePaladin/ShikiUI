@@ -861,6 +861,8 @@ function M.Open(key, focus)
 		for _, c in pairs(M.convs) do
 			if c.open and c.slot == 1 then count = count + 1 end
 		end
+		-- la conversation qui s'ouvre n'a pas encore son onglet : elle compte aussi (sinon le 9e interlocuteur n'avait pas d'onglet)
+		if conv.slot ~= 1 then count = count + 1 end
 		if count > NTAB then
 			local oldest, ok = nil, nil
 			for k, c in pairs(M.convs) do

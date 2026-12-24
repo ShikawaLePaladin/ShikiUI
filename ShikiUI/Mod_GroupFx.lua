@@ -602,7 +602,9 @@ end
 local function considerMob(m)
 	if not UnitExists(m) or not UnitCanAttack("player", m) or UnitIsDeadOrGhost(m) then return end
 	if not bossOk(m, M.cfg.filter) then return end
-	local name = UnitName(m) or ""
+	-- doublons : par GUID avec SuperWoW (deux monstres du meme nom dans un pack), sinon par nom
+	local _, guid = UnitExists(m)
+	local name = guid or UnitName(m) or ""
 	local seen = M.seen
 	for i = 1, M.nseen do
 		if seen[i] == name then return end

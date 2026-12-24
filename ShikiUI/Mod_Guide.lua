@@ -104,10 +104,13 @@ function M.IdsByTitle(title, lvl)
 	local qd = P and P.Q()
 	if not qd then return {} end
 	local out = {}
-	local low = slower(title)
+	-- comparaison pliee (casse, accents, apostrophe typographique du serveur francais) comme le suivi de quetes
+	local qt = SUI.QuestTrack
+	local fold = (qt and qt.FoldName) or slower
+	local low = fold(title)
 	for id, s in pairs(qd.q) do
 		local en, fr = qd.en.t[id], qd.fr and qd.fr.t and qd.fr.t[id]
-		if (en and slower(en) == low) or (fr and slower(fr) == low) then
+		if (en and fold(en) == low) or (fr and fold(fr) == low) then
 			local _, _, l = sfind(s, "^(%d+)")
 			if not lvl or lvl == 0 or tonumber(l) == lvl or tonumber(l) == 0 then tinsert(out, id) end
 		end
@@ -121,23 +124,34 @@ function M.Scan()
 	if not (qt and qt.Read) then return end
 	local list = qt.Read()
 	if not list then return end
-	local now = {}
+	local now, ids = {}, {}
 	for i = 1, getn(list) do
 		local e = list[i]
-		now[e.title] = { level = e.level, complete = e.complete }
+		-- numero de quete deja trouve par le suivi (titres francais differents des donnees compris)
+		local id = qt.Resolve and qt.Resolve(e) or nil
+		now[e.title] = { level = e.level, complete = e.complete, id = id }
+		if type(id) == "number" then ids[id] = true end
 	end
-	if M.prev then
+	-- "rendue" seulement pendant un rendu de quete (fenetre de recompense ouverte, ou fermee depuis moins de 5 s) :
+	-- une quete terminee abandonnee, ou cachee sous un en-tete replie, n'est plus enregistree comme faite
+	local turning = M.turnOpen or (M.turnAt and GetTime() - M.turnAt < 5)
+	if M.prev and turning then
 		for title, v in pairs(M.prev) do
 			if v.complete and not now[title] and C.Get("guide.learn") then
 				local done = M.Done()
-				local ids = M.IdsByTitle(title, v.level)
-				for i = 1, getn(ids) do done[ids[i]] = true end
+				if type(v.id) == "number" then
+					done[v.id] = true
+				else
+					local l = M.IdsByTitle(title, v.level)
+					for i = 1, getn(l) do done[l[i]] = true end
+				end
 				M.dirty = true
 			end
 		end
 	end
 	M.prev = now
 	M.log = now
+	M.logIds = ids
 end
 
 -- ---------------------------------------------------------------- zone et position du joueur
@@ -237,7 +251,7 @@ function M.Fits(qd, id, opts)
 	if qmin > lvl or ql < lvl - LOWGAP or ql > lvl + HIGHGAP then return nil end
 	if not f[7] or f[7] == "" or (f[12] or "") ~= "" then return nil end
 	if not hasBit(tonumber(f[4]) or 0, opts.cls or 0) or not M.RaceOk(tonumber(f[3]), opts.race or 0, opts.side or 0) then return nil end
-	if opts.log[title] or (qd.fr and qd.fr.t and qd.fr.t[id] and opts.log[qd.fr.t[id]]) then return nil end
+	if (opts.logIds and opts.logIds[id]) or opts.log[title] or (qd.fr and qd.fr.t and qd.fr.t[id] and opts.log[qd.fr.t[id]]) then return nil end
 	return { id = id, lvl = ql, min = qmin, zone = tonumber(f[5]) or 0 }
 end
 
@@ -295,7 +309,7 @@ function M.Suggest()
 	local px, py = M.PlayerPos()
 	local zone = M.ZoneId()
 	local level = glob("UnitLevel") and UnitLevel("player") or 1
-	local list = M.Compute(qd, { level = level, race = race, cls = cls, side = side, zone = zone, log = M.log or {}, done = (SUI.QuestTrack and SUI.QuestTrack.DoneSet and SUI.QuestTrack.DoneSet()) or M.Done(), px = px, py = py })
+	local list = M.Compute(qd, { level = level, race = race, cls = cls, side = side, zone = zone, log = M.log or {}, logIds = M.logIds, done = (SUI.QuestTrack and SUI.QuestTrack.DoneSet and SUI.QuestTrack.DoneSet()) or M.Done(), px = px, py = py })
 	for i = 1, getn(list) do
 		local e = list[i]
 		local st = M.NearestStart(e.id, zone, px, py)
@@ -427,9 +441,20 @@ end
 
 function M.OnKey(key, value) end
 
+function M.OnTurnOpen()
+	M.turnOpen = true
+end
+
+function M.OnTurnClose()
+	if M.turnOpen then M.turnAt = GetTime() end
+	M.turnOpen = false
+end
+
 function M.Enable()
 	M.on = true
 	SUI.On("QUEST_LOG_UPDATE", M.OnLog)
+	SUI.On("QUEST_COMPLETE", M.OnTurnOpen)
+	SUI.On("QUEST_FINISHED", M.OnTurnClose)
 	if not M.watching then
 		M.watching = true
 		C.Watch("guide.", M.OnKey)
@@ -439,6 +464,8 @@ end
 function M.Disable()
 	M.on = false
 	SUI.Off("QUEST_LOG_UPDATE", M.OnLog)
+	SUI.Off("QUEST_COMPLETE", M.OnTurnOpen)
+	SUI.Off("QUEST_FINISHED", M.OnTurnClose)
 	if M.frame then M.frame:Hide() end
 	M.idx, M.idxQ = nil, nil
 end

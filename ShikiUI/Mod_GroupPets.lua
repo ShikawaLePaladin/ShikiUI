@@ -136,7 +136,15 @@ function M.Paint(s)
 		nm = UnitName(unit) or ""
 		local maxc = floor(M.cfg.width / 5.5)
 		if maxc < 3 then maxc = 3 end
-		if string.len(nm) > maxc then nm = ssub(nm, 1, maxc) end
+		if string.len(nm) > maxc then
+			-- coupe sur un caractere entier (UTF-8 : les octets 128-191 continuent le caractere precedent, ex. les accents)
+			local c = string.byte(nm, maxc + 1)
+			while maxc > 1 and c and c >= 128 and c < 192 do
+				maxc = maxc - 1
+				c = string.byte(nm, maxc + 1)
+			end
+			nm = ssub(nm, 1, maxc)
+		end
 	end
 	if nm ~= s.lname then
 		s.lname = nm

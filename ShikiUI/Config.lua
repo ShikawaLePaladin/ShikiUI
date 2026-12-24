@@ -289,13 +289,22 @@ function Cfg.Notify(key, value)
 	Cfg.notifyDepth = Cfg.notifyDepth + 1
 	local okAll = true
 	local i
-	for i = 1, getn(Cfg.watchers) do
-		local w = Cfg.watchers[i]
-		if key == nil or string.sub(key, 1, w.len) == w.prefix then
+	-- copie de la liste : un watcher qui se retire (Unwatch) pendant la boucle ne fait plus planter Notify
+	-- (la profondeur n'etait alors jamais redescendue : plus aucun reglage ne s'appliquait en direct avant /reload)
+	local list = Cfg.notifyList or {}
+	Cfg.notifyList = nil
+	local n = getn(Cfg.watchers)
+	for i = 1, n do list[i] = Cfg.watchers[i] end
+	for i = 1, n do
+		local w = list[i]
+		list[i] = nil
+		if w and w.fn and (key == nil or string.sub(key, 1, w.len) == w.prefix) then
 			local ok, err = pcall(w.fn, key, value)
-			if not ok then SUI.Report("watch " .. w.prefix, err) end
+			if not ok then SUI.Report("watch " .. tostring(w.prefix), err) end
 		end
 	end
+	table.setn(list, 0)
+	Cfg.notifyList = list
 	Cfg.notifyDepth = Cfg.notifyDepth - 1
 end
 
@@ -305,10 +314,14 @@ local function newProfile()
 end
 
 -- Garde seulement les valeurs valides et non globales de t (nettoie en place).
+-- Cle INCONNUE (module qui n'a pas charge, option d'une autre version) : gardee telle quelle, sinon tous ses reglages
+-- etaient effaces du profil a la connexion (et la sauvegarde "mise a jour" etait prise apres l'effacement).
 local function cleanValues(t)
 	for k, val in pairs(t) do
 		local ok, cv = Cfg.Validate(k, val)
-		if not ok or (Cfg.meta[k] and Cfg.meta[k].global) then
+		if Cfg.defaults[k] == nil and not Cfg.meta[k] then
+			-- inconnue : on n'y touche pas
+		elseif not ok or (Cfg.meta[k] and Cfg.meta[k].global) then
 			t[k] = nil
 		elseif cv ~= val then
 			t[k] = cv
@@ -440,6 +453,17 @@ function Cfg.RenameProfile(old, new)
 	end
 	for i = 1, getn(Cfg.db.backups) do
 		if Cfg.db.backups[i].profile == old then Cfg.db.backups[i].profile = new end
+	end
+	-- profils automatiques (solo / groupe / raid / champ de bataille) : suivent le nouveau nom
+	local ap = Cfg.db.global and Cfg.db.global.autoProf
+	if type(ap) == "table" then
+		for _, t in pairs(ap) do
+			if type(t) == "table" then
+				for ctx, v in pairs(t) do
+					if v == old then t[ctx] = new end
+				end
+			end
+		end
 	end
 	if Cfg.curName == old then Cfg.curName = new end
 	return true, "msg.menu.prof.renamed"
@@ -666,6 +690,10 @@ function Cfg.Import(str, name)
 				and e.l > -3000 and e.l < 8000 and e.b > -3000 and e.b < 8000 then
 				prof.pos[k] = { l = math.floor(e.l + 0.5), b = math.floor(e.b + 0.5) }
 				if type(e.s) == "number" and e.s > 0.49 and e.s < 2.01 then prof.pos[k].s = SUI.Round(e.s, 2) end
+				local f
+				for _, f in ipairs({ "cx", "rx", "ty" }) do
+					if type(e[f]) == "number" and e[f] > -3000 and e[f] < 8000 then prof.pos[k][f] = math.floor(e[f] + 0.5) end
+				end
 				npos = npos + 1
 			else
 				ignored = ignored + 1

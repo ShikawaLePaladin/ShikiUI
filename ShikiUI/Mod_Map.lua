@@ -164,6 +164,11 @@ local function showPos(f)
 	if not gp then return false end
 	local x, y = gp("player")
 	if not x then return false end
+	-- 0, 0 : autre zone affichee sur la carte, ou instance : pas de coordonnees
+	if x == 0 and y == 0 then
+		if posText then posText:Hide() end
+		return false
+	end
 	if M.CheckMoving(x, y) then M.ApplyAlpha() end
 	x = floor((x or 0) * 100 + 0.5)
 	y = floor((y or 0) * 100 + 0.5)
